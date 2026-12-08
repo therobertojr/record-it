@@ -5,7 +5,7 @@ import {
   descarregarTexto,
   gerarComprovanteCsv,
   gerarRelatorioCsv,
-  gerarRelatorioEcad,
+  relatorioAuditoriaCsvDoLog,
   relatorioEcadCsvDoLog,
   relatorioMusicasDoLog,
   relatorioSpotsDoLog,
@@ -16,17 +16,21 @@ import {
 /**
  * Relatórios (guia §6.4).
  *
- * - Relatório ECAD (.exp): gerado no backend pelo `radio-core`
- *   (`validate_ecad_record` + `to_exp_line`). O botão mostra o
- *   conteúdo gerado e permite descarregar o ficheiro `.exp`.
- * - CSV do relatório ECAD: para conferência na planilha.
+ * - Relatório de auditoria agregado por ficheiro (CSV): a partir do
+ *   log do Play It!, uma linha por ficheiro com nome, título/artista
+ *   (ID3 do cadastro), código, número de veiculações, primeira e
+ *   última veiculação e a lista de horários. É o relatório de
+ *   auditoria da emissora (decisão de 08/12/2026).
+ * - Relatórios por execução em CSV (músicas, spots): uma linha por
+ *   veiculação, para conferência na planilha.
  * - Comprovante de anunciante (CSV): cliente, spot, data/hora de cada
  *   veiculação, ficheiro de gravação + timestamp dentro do ficheiro.
  *
- * AVISO ECAD: o layout `.exp` real ainda precisa de ser confirmado
- * com o ECAD (ou com um `.exp` real da emissora). O `radio-core`
- * expõe a validação de layout; este scaffold NÃO inventa o layout
- * definitivo — ver `docs/RELATORIOS.md`.
+ * A exportação `.exp` está **em pausa** por decisão da emissora
+ * (08/12/2026) e não aparece nesta tela: o relatório de auditoria é
+ * o CSV simples. O código de validação do `.exp` continua guardado
+ * no `radio-core` para o dia em que a emissora voltar a precisar
+ * dele — ver `docs/RELATORIOS.md`.
  *
  * Os dados de exemplo abaixo são os mesmos de `fixtures/log-exemplo.csv`.
  * No v1, vêm do log de execução do Play It! (`PlayLog` do radio-core).
@@ -87,7 +91,6 @@ export default function Relatorios() {
   const [resultado, setResultado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aProcessar, setAProcessar] = useState(false);
-  const [ultimoExp, setUltimoExp] = useState<string | null>(null);
   const [ultimoCsv, setUltimoCsv] = useState<string | null>(null);
   const [ultimoComprovante, setUltimoComprovante] = useState<string | null>(
     null,
@@ -128,12 +131,12 @@ export default function Relatorios() {
       </p>
 
       <div className="aviso">
-        <strong>Aviso ECAD:</strong> o layout do ficheiro <code>.exp</code>{" "}
-        ainda precisa de ser confirmado com o ECAD (ou com um{" "}
-        <code>.exp</code> real da emissora). O backend valida o layout
-        antes de exportar; se a validação falhar, o relatório não é
-        emitido e o erro é mostrado aqui. Não foi inventado nenhum layout
-        definitivo neste scaffold.
+        <strong>Relatório de auditoria:</strong> o relatório da
+        emissora é o CSV simples — uma linha por ficheiro, com nome,
+        título/artista, código, número de veiculações e horários (ver{" "}
+        <code>docs/RELATORIOS.md</code> §2). A exportação{" "}
+        <code>.exp</code> está em pausa por decisão da emissora
+        (08/12/2026) e não é oferecida nesta tela.
       </div>
 
       <h3>Relatórios a partir do log do Play It!</h3>
@@ -163,6 +166,22 @@ export default function Relatorios() {
           className="botao botao-filled"
           disabled={aProcessar || logCsv.trim() === ""}
           onClick={() =>
+            correr(() => relatorioAuditoriaCsvDoLog(logCsv), (texto) => {
+              setUltimoRelatorioLog(texto);
+              setNomeRelatorioLog("relatorio-auditoria.csv");
+              setResultado(
+                `Relatório de auditoria agregado por ficheiro (CSV):\n\n${texto}`,
+              );
+            })
+          }
+        >
+          Auditoria por ficheiro (CSV)
+        </button>
+        <button
+          type="button"
+          className="botao"
+          disabled={aProcessar || logCsv.trim() === ""}
+          onClick={() =>
             correr(() => relatorioMusicasDoLog(logCsv), (texto) => {
               setUltimoRelatorioLog(texto);
               setNomeRelatorioLog("relatorio-musicas.csv");
@@ -170,7 +189,7 @@ export default function Relatorios() {
             })
           }
         >
-          Músicas (ECAD, CSV)
+          Músicas (CSV)
         </button>
         <button
           type="button"
@@ -193,12 +212,14 @@ export default function Relatorios() {
           onClick={() =>
             correr(() => relatorioEcadCsvDoLog(logCsv), (texto) => {
               setUltimoRelatorioLog(texto);
-              setNomeRelatorioLog("relatorio-ecad.csv");
-              setResultado(`Relatório ECAD em CSV (formato próprio):\n\n${texto}`);
+              setNomeRelatorioLog("relatorio-musicas-execucao.csv");
+              setResultado(
+                `Relatório de músicas por execução (CSV):\n\n${texto}`,
+              );
             })
           }
         >
-          ECAD (CSV próprio)
+          Músicas por execução (CSV)
         </button>
         {ultimoRelatorioLog && (
           <button
@@ -218,23 +239,12 @@ export default function Relatorios() {
         )}
       </div>
 
-      <h3>Execução musical — ECAD</h3>
+      <h3>Execução musical — dados de exemplo (CSV)</h3>
+      <p className="muted">
+        Os mesmos dados de exemplo de <code>fixtures/log-exemplo.csv</code>,
+        para conferir o formato do CSV na planilha.
+      </p>
       <div className="linha-botoes">
-        <button
-          type="button"
-          className="botao botao-filled"
-          disabled={aProcessar}
-          onClick={() =>
-            correr(() => gerarRelatorioEcad(ECAD_EXEMPLO), (texto) => {
-              setUltimoExp(texto);
-              setResultado(
-                `Relatório ECAD (.exp) gerado com ${ECAD_EXEMPLO.length} registos:\n\n${texto}`,
-              );
-            })
-          }
-        >
-          Gerar relatório ECAD (.exp)
-        </button>
         <button
           type="button"
           className="botao"
@@ -243,32 +253,20 @@ export default function Relatorios() {
             correr(() => gerarRelatorioCsv(ECAD_EXEMPLO), (texto) => {
               setUltimoCsv(texto);
               setResultado(
-                `Relatório ECAD em CSV gerado com ${ECAD_EXEMPLO.length} registos:\n\n${texto}`,
+                `Relatório em CSV gerado com ${ECAD_EXEMPLO.length} registos:\n\n${texto}`,
               );
             })
           }
         >
           Gerar CSV (conferência)
         </button>
-        {ultimoExp && (
-          <button
-            type="button"
-            className="botao"
-            onClick={() =>
-              descarregarTexto("ecad-2026-12-08.exp", ultimoExp)
-            }
-          >
-            <Icone nome="download" tamanho={18} />
-            Descarregar .exp
-          </button>
-        )}
         {ultimoCsv && (
           <button
             type="button"
             className="botao"
             onClick={() =>
               descarregarTexto(
-                "ecad-2026-12-08.csv",
+                "relatorio-exemplo.csv",
                 ultimoCsv,
                 "text/csv;charset=utf-8",
               )
