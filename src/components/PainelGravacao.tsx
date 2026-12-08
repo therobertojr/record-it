@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import Icone from "./Icone";
 import {
   dispositivosEntrada,
   iniciarGravacao,
@@ -138,7 +139,15 @@ export default function PainelGravacao() {
 
       <div className="linha-botoes" role="status">
         <span className={`estado ${gravando ? "gravando" : "parado"}`}>
-          {gravando ? "● GRAVANDO" : "○ PARADO"}
+          {gravando ? (
+            <>
+              <Icone nome="record" tamanho={12} /> GRAVANDO
+            </>
+          ) : (
+            <>
+              <Icone nome="stop" tamanho={12} /> PARADO
+            </>
+          )}
         </span>
         <span className="tempo-decorrido">
           <span className="etiqueta">tempo decorrido</span>
@@ -218,19 +227,25 @@ export default function PainelGravacao() {
         </div>
 
         <div className="campo">
-          <label htmlFor="corte">Corte (split)</label>
-          <select
+          <label htmlFor="corte">
+            Corte (split) — a cada{" "}
+            {corte >= 60 ? `${corte / 60} h` : `${corte} min`}
+          </label>
+          <input
             id="corte"
-            value={corte}
+            type="range"
+            className="deslizador"
+            min={0}
+            max={CORTES_MINUTOS.length - 1}
+            step={1}
+            value={CORTES_MINUTOS.indexOf(corte)}
             disabled={gravando}
-            onChange={(e) => setCorte(Number(e.target.value))}
-          >
-            {CORTES_MINUTOS.map((c) => (
-              <option key={c} value={c}>
-                a cada {c >= 60 ? `${c / 60} h` : `${c} min`}
-              </option>
-            ))}
-          </select>
+            aria-valuetext={`a cada ${corte >= 60 ? `${corte / 60} h` : `${corte} min`}`}
+            onChange={(e) => setCorte(CORTES_MINUTOS[Number(e.target.value)])}
+          />
+          <small>
+            {CORTES_MINUTOS.map((c) => (c >= 60 ? `${c / 60} h` : `${c} min`)).join(" · ")}
+          </small>
         </div>
 
         <div className="campo">
@@ -278,7 +293,8 @@ export default function PainelGravacao() {
             disabled={aProcessar}
             onClick={aoIniciar}
           >
-            ● Iniciar gravação
+            <Icone nome="record" tamanho={18} />
+            Iniciar gravação
           </button>
         ) : (
           <button
@@ -287,7 +303,8 @@ export default function PainelGravacao() {
             disabled={aProcessar}
             onClick={aoParar}
           >
-            ■ Parar gravação
+            <Icone nome="stop" tamanho={18} />
+            Parar gravação
           </button>
         )}
       </div>
