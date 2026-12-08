@@ -20,7 +20,11 @@ import { invoke } from "@tauri-apps/api/core";
 // ---------------------------------------------------------------------------
 
 /** Registo de execução musical para o relatório ECAD.
- *  Corresponde a `radio_core::ecad::EcadRecord`. */
+ *  Corresponde, depois de convertido no backend, a
+ *  `radio_core::ecad::EcadRecord` (`title`, `artist`, `duration_ms`,
+ *  `album`). O backend (`src-tauri/src/lib.rs`, `EntradaEcad` /
+ *  `para_ecad_record`) faz essa conversão — a UI envia os campos em
+ *  português abaixo e não muda. */
 export interface EcadRecord {
   /** Data e hora de início da execução, ex.: "2026-12-08T06:05:12". */
   data_hora: string;
@@ -46,9 +50,11 @@ export interface GravacaoInfo {
 
 /** Configuração de uma sessão de gravação (guia §6.2). */
 export interface ConfigGravacao {
-  /** "mix_interno" | "loopback" | "ambas" */
+  /** "loopback" (monitor do SO) | "entrada" (microfone/linha).
+   *  O mix bus interno grava-se no Play It! (motor_gravar_mix). */
   fonte: string;
-  /** "mp3" | "aac" | "opus" */
+  /** "wav" | "mp3" | "aac" | "opus" — formato de entrega; o ficheiro
+   *  de prova é sempre WAV (com SHA-256 no fecho). */
   formato: string;
   /** Bitrate em kbps: 32, 64, 96, 128, 192 ou 320. */
   bitrate_kbps: number;
@@ -115,21 +121,41 @@ export async function listarGravacoes(pasta: string): Promise<GravacaoInfo[]> {
 }
 
 /**
- * Inicia a gravação.
- * ESQUELETO (Prompt 5 do guia §8.4): a captura real do mix bus
- * interno / loopback WASAPI (Windows) e PipeWire/PulseAudio (Linux)
- * ainda não existe. O comando guarda a configuração e devolve uma
- * mensagem a explicar o estado — não inventa captura de áudio.
+ * Inicia a gravação a partir de um dispositivo de entrada do SO.
+ * `dispositivo` é o nome do dispositivo (null = por omissão).
+ * A captura é real (cpal + Gravador do radio-core); o ficheiro de
+ * prova é WAV, com SHA-256 no fecho.
  */
 export async function iniciarGravacao(
   config: ConfigGravacao,
+  dispositivo: string | null,
 ): Promise<string> {
-  return invoke<string>("iniciar_gravacao", { config });
+  return invoke<string>("iniciar_gravacao", { config, dispositivo });
 }
 
-/** Para a gravação e devolve um resumo da sessão. */
+/** Para a gravação e devolve um resumo da sessão (segmentos + SHA-256). */
 export async function pararGravacao(): Promise<string> {
   return invoke<string>("parar_gravacao");
+}
+
+/** Dispositivos de entrada disponíveis (nomes do cpal). */
+export async function dispositivosEntrada(): Promise<string[]> {
+  return invoke<string[]>("dispositivos_entrada");
+}
+
+/** Relatório de músicas executadas (CSV), a partir do log do Play It!. */
+export async function relatorioMusicasDoLog(logCsv: string): Promise<string> {
+  return invoke<string>("relatorio_musicas_do_log", { logCsv });
+}
+
+/** Relatório de spots executados (CSV), a partir do log do Play It!. */
+export async function relatorioSpotsDoLog(logCsv: string): Promise<string> {
+  return invoke<string>("relatorio_spots_do_log", { logCsv });
+}
+
+/** Relatório ECAD em CSV (formato próprio documentado), a partir do log. */
+export async function relatorioEcadCsvDoLog(logCsv: string): Promise<string> {
+  return invoke<string>("relatorio_ecad_csv_do_log", { logCsv });
 }
 
 // ---------------------------------------------------------------------------
