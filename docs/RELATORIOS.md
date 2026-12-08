@@ -222,3 +222,24 @@ ficheiro" → caminho do ficheiro → "Calcular SHA-256 + MD5"
 - **Disco cheio:** alertar e parar a gravação nova — nunca apagar
   prova sem confirmação do administrador (guia §6.2).
 - **Backup:** copiar `Gravacoes/` + `radio.db` com regularidade.
+
+### 7.1 Limpeza automática e compactação da base
+
+- **Retenção e limpeza automática:** as gravações mais antigas que o
+  período de retenção definido pelo operador (em dias, mínimo 1 dia,
+  omissão 90) são apagadas automaticamente ao iniciar a gravação, e
+  também a pedido pelo botão **"Limpar gravações antigas agora"**
+  (com confirmação). A limpeza nunca apaga o segmento em gravação e
+  indica quantos ficheiros e quantos MB foram removidos. A limpeza
+  apaga ficheiros inteiros — nunca edita uma gravação.
+- **Índice e compactação:** o índice das gravações é a base SQLite
+  `<pasta>/radio.db` (tabela `segmentos`: ficheiro, início, fim,
+  formato, bitrate, SHA-256, tamanho), (re)indexada sempre que uma
+  gravação para e antes de cada compactação. O botão **"Compactar
+  base de dados"** corre `VACUUM` + `ANALYZE` e mostra o tamanho
+  antes e depois. O índice precisa do executável `sqlite3` instalado;
+  sem ele, os comandos devolvem um erro claro.
+- **Arquivo e escuta:** a aba **Arquivo** pesquisa as gravações por
+  data e hora, reproduz um segmento a partir de um timestamp exato e
+  exporta a lista em CSV (nome, caminho, início, tamanho,
+  modificado). Ouvir nunca altera a gravação.
