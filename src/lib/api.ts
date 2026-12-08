@@ -83,7 +83,8 @@ export interface LinhaComprovante {
 // Comandos Tauri (definidos em src-tauri/src/lib.rs)
 // ---------------------------------------------------------------------------
 
-/** Gera o relatório ECAD (.exp) a partir dos registos de execução.
+/** Gera o relatório `.exp` a partir dos registos de execução.
+ *  EM PAUSA — não é chamado pela UI (decisão da emissora, 08/12/2026).
  *  O backend valida cada registo com `validate_ecad_record` e gera
  *  cada linha com `to_exp_line` (radio-core). */
 export async function gerarRelatorioEcad(
@@ -201,9 +202,18 @@ export async function relatorioSpotsDoLog(logCsv: string): Promise<string> {
   return invoke<string>("relatorio_spots_do_log", { logCsv });
 }
 
-/** Relatório ECAD em CSV (formato próprio documentado), a partir do log. */
+/** Relatório de músicas por execução em CSV (formato próprio documentado), a partir do log. */
 export async function relatorioEcadCsvDoLog(logCsv: string): Promise<string> {
   return invoke<string>("relatorio_ecad_csv_do_log", { logCsv });
+}
+
+/** Relatório de auditoria agregado por ficheiro (CSV), a partir do log do Play It!.
+ *  Uma linha por ficheiro: nome, título/artista (ID3 do cadastro), código,
+ *  número de veiculações, primeira e última veiculação e lista de horários. */
+export async function relatorioAuditoriaCsvDoLog(
+  logCsv: string,
+): Promise<string> {
+  return invoke<string>("relatorio_auditoria_csv_do_log", { logCsv });
 }
 
 // ---------------------------------------------------------------------------
