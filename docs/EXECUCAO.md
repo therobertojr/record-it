@@ -51,7 +51,7 @@ para gerar relatórios. Os ficheiros ficam no disco local:
 - Gravações: `<pasta configurada>/Gravacoes/YYYY-MM-DD/` (por defeito,
   a pasta é `Gravacoes`, relativa à pasta de trabalho da emissora).
 - Relatórios gerados: descarregados pelo operador para onde ele
-  escolher (o botão "Descarregar" guarda o `.exp`/`.csv`).
+  escolher (o botão "Descarregar" guarda o `.csv`).
 
 ---
 
@@ -151,24 +151,26 @@ Enquanto grava, **não é possível mudar a configuração** (os campos
 ficam desativados) — para mudar o formato ou o corte, pare primeiro,
 mude e volte a iniciar.
 
-### 4.3 Gerar o relatório ECAD
+### 4.3 Gerar o relatório de auditoria (CSV)
 
 1. Vá à aba **Relatórios**.
-2. Clique em **"Gerar relatório ECAD (.exp)"**. O backend valida cada
-   registo com `validate_ecad_record` e gera cada linha com
-   `to_exp_line` (radio-core). O conteúdo gerado aparece no painel.
-3. Clique em **"Descarregar .exp"** para guardar o ficheiro (ex.:
-   `ecad-2026-12-08.exp`) e enviá-lo ao ECAD.
-4. Para conferir na planilha antes de enviar, clique em **"Gerar CSV
-   (conferência)"** e descarregue o `.csv`.
+2. Cole o CSV do log de execução do Play It! (comando
+   `motor_log_csv`) no campo "Log de execução".
+3. Clique em **"Auditoria por ficheiro (CSV)"**. O conteúdo gerado
+   aparece no painel: uma linha por ficheiro que foi ao ar, com
+   nome do ficheiro, título/artista (ID3 do cadastro), código,
+   número de veiculações, primeira e última veiculação e a lista de
+   horários.
+4. Clique em **"Descarregar .csv"** para guardar o ficheiro
+   (`relatorio-auditoria.csv`) e abrir na planilha.
 
-Se a validação falhar (registo incompleto ou layout inválido), o
-relatório **não é emitido** e o erro aparece no painel, indicando o
-registo e o motivo — corrija o cadastro e volte a gerar.
+Os relatórios por execução (uma linha por veiculação) estão nos
+botões **"Músicas (CSV)"**, **"Spots (comprovante, CSV)"** e
+**"Músicas por execução (CSV)"** da mesma aba.
 
-> **Aviso ECAD:** o layout `.exp` real ainda precisa de ser confirmado
-> com o ECAD (ou com um `.exp` real da emissora). Ver
-> `docs/RELATORIOS.md` §2.
+> A exportação `.exp` está em pausa por decisão da emissora
+> (08/12/2026): o relatório de auditoria é o CSV simples. Ver
+> `docs/RELATORIOS.md` §2.4.
 
 ### 4.4 Gerar o comprovante de anunciante
 
@@ -228,7 +230,7 @@ completo) — ver `docs/RELATORIOS.md` §3.
 Para testar os relatórios sem uma emissora no ar:
 
 1. **Relatórios:** use os dados de exemplo — os botões da aba
-   Relatórios já geram `.exp`/CSV a partir de
+   Relatórios já geram CSV a partir de
    `fixtures/log-exemplo.csv` (os mesmos dados que a UI mostra).
 2. **Hash:** na aba Relatórios, secção "Auditoria de ficheiro", ponha
    o caminho de qualquer ficheiro e clique em "Calcular SHA-256 +
@@ -287,15 +289,13 @@ O caminho não existe ou a aplicação não tem permissão de leitura.
 Confirme o caminho (a pasta `Gravacoes/` é relativa à pasta de
 trabalho da emissora) e as permissões do ficheiro.
 
-### 6.7 O relatório ECAD falha na validação
+### 6.7 O relatório de auditoria sai vazio ou incompleto
 
-O erro indica o registo e o motivo. Causas habituais: título ou
-artista vazio no cadastro, duração em falta, ou código sem
-correspondência no acervo. Corrija o cadastro (ID3 + hash) no Play
-It! / Make It! e volte a gerar. Se o erro for de **layout** (o formato
-`.exp` esperado mudou), o layout tem de ser confirmado com o ECAD —
-ver `docs/RELATORIOS.md` §2. Nunca edite o `.exp` à mão para "fazer
-passar": corrija a fonte (o cadastro / o core).
+Causas habituais: o CSV do log colado está vazio, as entradas não
+têm `aired=true` (nada foi mesmo ao ar no período), ou os ficheiros
+não estão cadastrados — nesse caso as linhas aparecem com o nome do
+ficheiro vazio e o título/artista do log. Complete o cadastro
+(ID3 + hash) no Play It! / Make It! e volte a gerar.
 
 ### 6.8 A gravação não aparece na Linha do tempo
 
