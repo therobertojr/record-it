@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  dispositivosEntrada,
   iniciarGravacao,
   pararGravacao,
   type ConfigGravacao,
 } from "../lib/api";
 
-type Fonte = "mix_interno" | "loopback" | "ambas";
-type Formato = "mp3" | "aac" | "opus";
+type Fonte = "loopback" | "entrada";
+type Formato = "wav" | "mp3" | "aac" | "opus";
 
 const BITRATES = [32, 64, 96, 128, 192, 320];
 const CORTES_MINUTOS = [15, 30, 60, 120, 240];
@@ -33,18 +34,19 @@ function agoraFicheiro(): string {
 }
 
 const ROTULO_FONTE: Record<Fonte, string> = {
-  mix_interno: "mix",
   loopback: "loopback",
-  ambas: "mix+loopback",
+  entrada: "loopback",
 };
 
 export default function PainelGravacao() {
-  const [fonte, setFonte] = useState<Fonte>("mix_interno");
+  const [fonte, setFonte] = useState<Fonte>("loopback");
   const [formato, setFormato] = useState<Formato>("mp3");
   const [bitrate, setBitrate] = useState<number>(128);
   const [corte, setCorte] = useState<number>(60);
   const [pasta, setPasta] = useState<string>("Gravacoes");
   const [retencao, setRetencao] = useState<number>(90);
+  const [dispositivos, setDispositivos] = useState<string[]>([]);
+  const [dispositivo, setDispositivo] = useState<string>("");
 
   const [gravando, setGravando] = useState(false);
   const [segundos, setSegundos] = useState(0);
@@ -55,6 +57,12 @@ export default function PainelGravacao() {
   const [aProcessar, setAProcessar] = useState(false);
 
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    dispositivosEntrada()
+      .then((lista) => setDispositivos(lista))
+      .catch(() => setDispositivos([]));
+  }, []);
 
   useEffect(() => {
     if (!gravando) return;
@@ -69,8 +77,8 @@ export default function PainelGravacao() {
   const nomeFicheiroPrevisto = useMemo(() => {
     const data = inicio ? inicio.slice(0, 10) : hojeISO();
     const hora = inicio ? inicio.slice(11).replace(/:/g, "-") : agoraFicheiro().slice(11);
-    return `${data}_${hora}_${ROTULO_FONTE[fonte]}.${formato}`;
-  }, [fonte, formato, inicio]);
+    return `${data}_${hora}_${ROTULO_FONTE[fonte]}.wav`;
+  }, [fonte, inicio]);
 
   async function aoIniciar() {
     setErro(null);
@@ -85,7 +93,10 @@ export default function PainelGravacao() {
       retencao_dias: retencao,
     };
     try {
-      const resposta = await iniciarGravacao(config);
+      const resposta = await iniciarGravacao(
+        config,
+        dispositivo.trim() === "" ? null : dispositivo,
+      );
       setGravando(true);
       setSegundos(0);
       setInicio(new Date().toISOString());
@@ -153,23 +164,40 @@ export default function PainelGravacao() {
             disabled={gravando}
             onChange={(e) => setFonte(e.target.value as Fonte)}
           >
-            <option value="mix_interno">Mix interno (motor do Play It!)</option>
-            <option value="loopback">Loopback do sistema (WASAPI / PipeWire)</option>
-            <option value="ambas">Ambas (mix interno + loopback)</option>
+            <option value="loopback">Loopback / monitor do sistema (prova do ar)</option>
+            <option value="entrada">Entrada de áudio (microfone / linha)</option>
           </select>
         </div>
 
         <div className="campo">
-          <label htmlFor="formato">Formato</label>
+          <label htmlFor="dispositivo">Dispositivo de entrada</label>
+          <select
+            id="dispositivo"
+            value={dispositivo}
+            disabled={gravando}
+            onChange={(e) => setDispositivo(e.target.value)}
+          >
+            <option value="">Por omissão do sistema</option>
+            {dispositivos.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="campo">
+          <label htmlFor="formato">Formato de entrega</label>
           <select
             id="formato"
             value={formato}
             disabled={gravando}
             onChange={(e) => setFormato(e.target.value as Formato)}
           >
-            <option value="mp3">MP3 (compatibilidade — predefinido)</option>
-            <option value="aac">AAC</option>
-            <option value="opus">Opus</option>
+            <option value="wav">WAV (ficheiro de prova, sem conversão)</option>
+            <option value="mp3">MP3 (conversão do WAV, via ffmpeg)</option>
+            <option value="aac">AAC (conversão do WAV, via ffmpeg)</option>
+            <option value="opus">Opus (conversão do WAV, via ffmpeg)</option>
           </select>
         </div>
 
@@ -231,10 +259,15 @@ export default function PainelGravacao() {
       </div>
 
       <p className="muted">
-        Nome do próximo ficheiro:{" "}
+        Nome do próximo ficheiro de prova (WAV):{" "}
         <code>
           {pasta}/{hojeISO()}/{nomeFicheiroPrevisto}
         </code>
+        . O ficheiro de prova é sempre WAV, com SHA-256 no fecho; o
+        formato de entrega é uma conversão do WAV (via ffmpeg). A
+        gravação do mix bus interno faz-se no Play It! (botão "Gravar
+        mix"); no Windows, o loopback WASAPI não é exposto pelo cpal —
+        aí, grave o mix no Play It!.
       </p>
 
       <div className="linha-botoes">
