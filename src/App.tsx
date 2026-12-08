@@ -2,15 +2,17 @@ import { useState } from "react";
 import PainelGravacao from "./components/PainelGravacao";
 import LinhaDoTempo from "./components/LinhaDoTempo";
 import Relatorios from "./components/Relatorios";
+import ArquivoGravacoes from "./components/ArquivoGravacoes";
 import SeletorTema from "./components/SeletorTema";
 import Icone, { type NomeIcone } from "./components/Icone";
 
-type Aba = "gravacao" | "linha-do-tempo" | "relatorios";
+type Aba = "gravacao" | "linha-do-tempo" | "relatorios" | "arquivo";
 
 const ABAS: Array<{ id: Aba; rotulo: string; icone: NomeIcone }> = [
   { id: "gravacao", rotulo: "Gravação", icone: "mic" },
   { id: "linha-do-tempo", rotulo: "Linha do tempo", icone: "schedule" },
   { id: "relatorios", rotulo: "Relatórios", icone: "assessment" },
+  { id: "arquivo", rotulo: "Arquivo", icone: "folder" },
 ];
 
 export default function App() {
@@ -54,6 +56,7 @@ export default function App() {
         {aba === "gravacao" && <PainelGravacao />}
         {aba === "linha-do-tempo" && <LinhaDoTempo />}
         {aba === "relatorios" && <Relatorios />}
+        {aba === "arquivo" && <ArquivoGravacoes />}
       </main>
 
       <footer className="rodape muted">
