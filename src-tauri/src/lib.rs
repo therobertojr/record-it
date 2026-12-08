@@ -14,7 +14,17 @@
 //! - `track::{compute_sha256, compute_md5, hash_file, Track}` — hashes
 //!   e cadastro de faixas (ID3 + SHA-256).
 //! - `ecad::{EcadRecord, validate_ecad_record, to_exp_line}` — registo
-//!   ECAD, validação de layout e geração da linha `.exp`.
+//!   e validação de layout do `.exp` (código guardado, ver abaixo).
+//! - `relatorio::relatorio_auditoria_csv` — relatório de auditoria
+//!   agregado por ficheiro, em CSV (o relatório de auditoria da
+//!   emissora desde 08/12/2026).
+//!
+//! **Exportação `.exp` em pausa (decisão da emissora, 08/12/2026):**
+//! o relatório de auditoria é o CSV simples; a exportação `.exp`
+//! não é oferecida na UI nem nas docs de entrega. O comando
+//! `gerar_relatorio_ecad` e o código do `radio-core` (`ecad.rs`,
+//! `to_exp_line` a devolver `Err` de propósito) ficam guardados para
+//! o dia em que a emissora voltar a precisar dele — não apagar.
 //!
 //! TODO (verificado contra o `radio-core` real 0.1.0 com `cargo check`
 //! em 08/12/2026): as assinaturas reais do core são
@@ -42,7 +52,9 @@
 
 use radio_core::ecad::{to_exp_line, validate_ecad_record, EcadRecord};
 use radio_core::play_log::PlayLog;
-use radio_core::relatorio::{relatorio_ecad_csv, relatorio_musicas, relatorio_spots};
+use radio_core::relatorio::{
+    relatorio_auditoria_csv, relatorio_ecad_csv, relatorio_musicas, relatorio_spots,
+};
 use radio_core::track::hash_file;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -226,18 +238,15 @@ fn caminho_gravacoes_do_dia(config: &ConfigGravacao, inicio_epoch_s: u64) -> Pat
 // Comandos Tauri
 // ---------------------------------------------------------------------------
 
-/// Gera o relatório ECAD (.exp) a partir dos registos de execução.
+/// Gera o relatório `.exp` a partir dos registos de execução.
 ///
-/// Cada registo é validado com `validate_ecad_record` e cada linha é
-/// gerada com `to_exp_line` (radio-core). Se QUALQUER registo falhar
-/// na validação, o relatório NÃO é emitido: o erro indica o registo e
-/// o motivo, para o operador corrigir o cadastro em vez de enviar um
-/// `.exp` inválido ao ECAD.
-///
-/// AVISO: o layout `.exp` real ainda precisa de ser confirmado com o
-/// ECAD (ou com um `.exp` real da emissora). Este comando NÃO inventa
-/// o layout definitivo — ele usa o layout que o `radio-core` validar
-/// (ver `docs/RELATORIOS.md`).
+/// **EM PAUSA — não é oferecido na UI (decisão da emissora,
+/// 08/12/2026).** O comando fica guardado para o dia em que a
+/// emissora voltar a precisar dele; o relatório de auditoria é o
+/// CSV simples (`relatorio_auditoria_csv_do_log`). Cada registo é
+/// validado com `validate_ecad_record` e cada linha é gerada com
+/// `to_exp_line` (radio-core). Se QUALQUER registo falhar na
+/// validação, o relatório NÃO é emitido.
 #[tauri::command]
 fn gerar_relatorio_ecad(entradas: Vec<EntradaEcad>) -> Result<String, String> {
     let mut linhas: Vec<String> = Vec::with_capacity(entradas.len());
@@ -738,9 +747,8 @@ fn log_do_csv(log_csv: &str) -> Result<PlayLog, String> {
     PlayLog::from_csv(log_csv)
 }
 
-/// Relatório de músicas executadas (ECAD) em CSV, a partir do log.
-/// Formato próprio e documentado (o `.exp` continua bloqueado — ver
-/// `gerar_relatorio_ecad`).
+/// Relatório de músicas executadas em CSV, a partir do log.
+/// Formato próprio e documentado (uma linha por veiculação).
 #[tauri::command]
 fn relatorio_musicas_do_log(log_csv: String) -> Result<String, String> {
     let log = log_do_csv(&log_csv)?;
@@ -786,12 +794,23 @@ fn relatorio_spots_do_log(log_csv: String) -> Result<String, String> {
     Ok(saida)
 }
 
-/// Relatório ECAD em CSV (formato próprio documentado), a partir do
-/// log. O `.exp` continua bloqueado até o layout ser confirmado.
+/// Relatório de músicas por execução em CSV (formato próprio
+/// documentado), a partir do log.
 #[tauri::command]
 fn relatorio_ecad_csv_do_log(log_csv: String) -> Result<String, String> {
     let log = log_do_csv(&log_csv)?;
     Ok(relatorio_ecad_csv(&log, &[]))
+}
+
+/// Relatório de auditoria agregado por ficheiro em CSV, a partir do
+/// log. Uma linha por ficheiro que foi ao ar, com nome do ficheiro,
+/// título/artista (ID3 do cadastro), código, número de veiculações,
+/// primeira e última veiculação e a lista de horários. É o relatório
+/// de auditoria da emissora (decisão de 08/12/2026).
+#[tauri::command]
+fn relatorio_auditoria_csv_do_log(log_csv: String) -> Result<String, String> {
+    let log = log_do_csv(&log_csv)?;
+    Ok(relatorio_auditoria_csv(&log, &[]))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -818,7 +837,8 @@ pub fn run() {
             parar_gravacao,
             relatorio_musicas_do_log,
             relatorio_spots_do_log,
-            relatorio_ecad_csv_do_log
+            relatorio_ecad_csv_do_log,
+            relatorio_auditoria_csv_do_log
         ])
         .run(tauri::generate_context!())
         .expect("Erro ao iniciar o Record It!");
