@@ -5,6 +5,9 @@ import {
   gerarComprovanteCsv,
   gerarRelatorioCsv,
   gerarRelatorioEcad,
+  relatorioEcadCsvDoLog,
+  relatorioMusicasDoLog,
+  relatorioSpotsDoLog,
   type EcadRecord,
   type LinhaComprovante,
 } from "../lib/api";
@@ -92,6 +95,11 @@ export default function Relatorios() {
     "Gravacoes/2026-12-08/2026-12-08_06-00-00_mix.mp3",
   );
   const [hashResultado, setHashResultado] = useState<string | null>(null);
+  const [logCsv, setLogCsv] = useState("");
+  const [ultimoRelatorioLog, setUltimoRelatorioLog] = useState<string | null>(
+    null,
+  );
+  const [nomeRelatorioLog, setNomeRelatorioLog] = useState("relatorio.csv");
 
   async function correr<T>(fn: () => Promise<T>, aoOk: (v: T) => void) {
     setErro(null);
@@ -113,8 +121,9 @@ export default function Relatorios() {
       <p className="muted">
         Todos os relatórios nascem do log de execução do Play It! (fonte da
         verdade), cruzado com o cadastro (ID3 + SHA-256) e com a gravação.
-        Os dados abaixo são de exemplo (<code>fixtures/log-exemplo.csv</code>);
-        no v1, o botão lê o log do dia.
+        A secção "Relatórios a partir do log do Play It!" lê o CSV do log
+        diretamente; as secções abaixo usam os dados de exemplo (
+        <code>fixtures/log-exemplo.csv</code>) para demonstração.
       </p>
 
       <div className="aviso">
@@ -124,6 +133,87 @@ export default function Relatorios() {
         antes de exportar; se a validação falhar, o relatório não é
         emitido e o erro é mostrado aqui. Não foi inventado nenhum layout
         definitivo neste scaffold.
+      </div>
+
+      <h3>Relatórios a partir do log do Play It!</h3>
+      <p className="muted">
+        Cola aqui o CSV do log de execução do Play It! (comando{" "}
+        <code>motor_log_csv</code>) ou o conteúdo de{" "}
+        <code>fixtures/log-exemplo.csv</code>. O relatório nasce do log
+        (fonte da verdade); sem cadastro, usa os títulos/artistas do
+        próprio log e assinala a divergência só quando há cadastro para
+        cruzar (o índice do acervo chega com o Registrar).
+      </p>
+      <div className="grade-campos">
+        <div className="campo">
+          <label htmlFor="log-csv">Log de execução (CSV do Play It!)</label>
+          <textarea
+            id="log-csv"
+            rows={6}
+            value={logCsv}
+            onChange={(e) => setLogCsv(e.target.value)}
+            placeholder="started_at,ended_at,track_code,title_snapshot,artist_snapshot,sha256_snapshot,item_type,origin,operator,aired,cut_reason"
+          />
+        </div>
+      </div>
+      <div className="linha-botoes">
+        <button
+          type="button"
+          className="botao botao-primario"
+          disabled={aProcessar || logCsv.trim() === ""}
+          onClick={() =>
+            correr(() => relatorioMusicasDoLog(logCsv), (texto) => {
+              setUltimoRelatorioLog(texto);
+              setNomeRelatorioLog("relatorio-musicas.csv");
+              setResultado(`Relatório de músicas (a partir do log):\n\n${texto}`);
+            })
+          }
+        >
+          Músicas (ECAD, CSV)
+        </button>
+        <button
+          type="button"
+          className="botao"
+          disabled={aProcessar || logCsv.trim() === ""}
+          onClick={() =>
+            correr(() => relatorioSpotsDoLog(logCsv), (texto) => {
+              setUltimoRelatorioLog(texto);
+              setNomeRelatorioLog("relatorio-spots.csv");
+              setResultado(`Relatório de spots (a partir do log):\n\n${texto}`);
+            })
+          }
+        >
+          Spots (comprovante, CSV)
+        </button>
+        <button
+          type="button"
+          className="botao"
+          disabled={aProcessar || logCsv.trim() === ""}
+          onClick={() =>
+            correr(() => relatorioEcadCsvDoLog(logCsv), (texto) => {
+              setUltimoRelatorioLog(texto);
+              setNomeRelatorioLog("relatorio-ecad.csv");
+              setResultado(`Relatório ECAD em CSV (formato próprio):\n\n${texto}`);
+            })
+          }
+        >
+          ECAD (CSV próprio)
+        </button>
+        {ultimoRelatorioLog && (
+          <button
+            type="button"
+            className="botao"
+            onClick={() =>
+              descarregarTexto(
+                nomeRelatorioLog,
+                ultimoRelatorioLog,
+                "text/csv;charset=utf-8",
+              )
+            }
+          >
+            Descarregar .csv
+          </button>
+        )}
       </div>
 
       <h3>Execução musical — ECAD</h3>
