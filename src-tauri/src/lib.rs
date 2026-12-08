@@ -50,8 +50,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod arquivo;
 pub mod captura;
 
+use arquivo::{
+    bytes_por_dia, bytes_por_hora, compactar_base_dados, corte_valido_minutos, espaco_livre_bytes,
+    formatar_gb, formatar_mb, indexar_gravacoes, inicio_do_nome, limpar_gravacoes_antigas,
+    listar_ficheiros_audio, ResultadoCompactacao, ResultadoLimpeza,
+};
 use captura::{Captura, ConfigCaptura};
 
 // ---------------------------------------------------------------------------
@@ -415,12 +421,29 @@ fn iniciar_sessao(
     if !matches!(config.bitrate_kbps, 32 | 64 | 96 | 128 | 192 | 320) {
         return Err(format!("Bitrate inválido: {} kbps", config.bitrate_kbps));
     }
-    if !matches!(config.corte_minutos, 15 | 30 | 60 | 120 | 240) {
-        return Err(format!("Corte inválido: {} minutos", config.corte_minutos));
+    if !corte_valido_minutos(config.corte_minutos) {
+        return Err(format!(
+            "Corte inválido: {} minutos (permitidos: 1, 5, 15, 30, 60 min e 2, 4, 8, 12, 24 h)",
+            config.corte_minutos
+        ));
     }
     if config.retencao_dias == 0 {
         return Err("A retenção tem de ser de pelo menos 1 dia.".to_string());
     }
+    // A pasta base tem de existir ou poder ser criada.
+    let pasta_base = Path::new(&config.pasta);
+    if let Err(e) = fs::create_dir_all(pasta_base) {
+        return Err(format!(
+            "Não foi possível criar a pasta de gravações {}: {e}",
+            pasta_base.display()
+        ));
+    }
+
+    // Limpeza automática ao iniciar: apaga as gravações mais
+    // antigas que a retenção (nunca o segmento que vai começar).
+    // É "best-effort": se falhar, a gravação arranca na mesma e o
+    // aviso vai na mensagem de início.
+    let limpeza = limpar_gravacoes_antigas(pasta_base, config.retencao_dias, None);
 
     let mut sessao = estado
         .sessao
@@ -454,11 +477,22 @@ fn iniciar_sessao(
         ficheiro_atual: ficheiro.clone(),
     });
 
+    let texto_limpeza = match &limpeza {
+        Ok(r) if r.apagados > 0 => format!(
+            "\nLimpeza automática: {} ficheiro(s) antigo(s) apagado(s) ({} libertados, retenção de {} dias).",
+            r.apagados,
+            formatar_mb(r.bytes_libertados),
+            config.retencao_dias
+        ),
+        Ok(_) => String::new(),
+        Err(e) => format!("\nAviso: a limpeza automática falhou ({e}) — a gravação arrancou na mesma."),
+    };
+
     Ok(format!(
         "Gravação iniciada: {resumo}\n\
          Fonte: {fonte} | Formato de entrega: {formato} {bitrate} kbps | Corte: {corte} min | Retenção: {retencao} dias\n\
          Primeiro ficheiro (previsto): {pasta}/{ficheiro}\n\
-         O ficheiro de prova é sempre WAV (com SHA-256 no fecho); o formato de entrega é uma conversão do WAV, via ffmpeg.",
+         O ficheiro de prova é sempre WAV (com SHA-256 no fecho); o formato de entrega é uma conversão do WAV, via ffmpeg.{texto_limpeza}",
         fonte = config.fonte,
         formato = config.formato,
         bitrate = config.bitrate_kbps,
@@ -490,6 +524,9 @@ fn parar_gravacao(estado: tauri::State<EstadoApp>) -> Result<String, String> {
         let convertidos = captura.convertidos();
         (segmentos, convertidos)
     };
+    // Atualizar o índice das gravações com os segmentos fechados
+    // (best-effort: um índice desatualizado não invalida a prova).
+    let _ = indexar_gravacoes(Path::new(&s.config.pasta));
     let mut resumo = format!(
         "Gravação parada.\nFonte: {} | Formato de entrega: {}\nFicheiro (previsto): {}\nDuração registada: {} s\nSegmentos fechados (WAV, com SHA-256): {}",
         s.config.fonte,
@@ -513,6 +550,178 @@ fn parar_gravacao(estado: tauri::State<EstadoApp>) -> Result<String, String> {
         }
     }
     Ok(resumo)
+}
+
+// ─── Arquivo: estimativas, limpeza, índice e compactação ─────────────
+
+/// Estimativa de tamanho para um bitrate: bytes por hora e por dia
+/// do ficheiro de entrega, e do ficheiro de prova WAV (1411 kbps).
+/// Cálculo: bitrate × 3600 s / 8 (bytes por hora).
+#[tauri::command]
+fn estimativa_tamanho(bitrate_kbps: u32) -> Result<String, String> {
+    if !matches!(bitrate_kbps, 32 | 64 | 96 | 128 | 192 | 320) {
+        return Err(format!("Bitrate inválido: {bitrate_kbps} kbps"));
+    }
+    Ok(format!(
+        "Entrega ({bitrate} kbps): {por_hora}/hora · {por_dia}/dia. \
+         Prova WAV (~1411 kbps): {wav_hora}/hora · {wav_dia}/dia.",
+        bitrate = bitrate_kbps,
+        por_hora = formatar_mb(bytes_por_hora(bitrate_kbps)),
+        por_dia = formatar_gb(bytes_por_dia(bitrate_kbps)),
+        wav_hora = formatar_mb(bytes_por_hora(arquivo::BITRATE_WAV_PROVA_KBPS)),
+        wav_dia = formatar_gb(bytes_por_dia(arquivo::BITRATE_WAV_PROVA_KBPS)),
+    ))
+}
+
+/// Informação sobre o diretório das gravações: se existe (ou pode
+/// ser criado), espaço livre no disco e estimativa de consumo por
+/// dia ao bitrate escolhido.
+#[tauri::command]
+fn info_diretorio(pasta: String, bitrate_kbps: u32) -> Result<String, String> {
+    let caminho = Path::new(&pasta);
+    let existe = caminho.exists();
+    if !existe {
+        fs::create_dir_all(caminho)
+            .map_err(|e| format!("Não foi possível criar a pasta {pasta}: {e}"))?;
+    }
+    let livre = espaco_livre_bytes(caminho);
+    let livre_txt = livre
+        .map(|b| {
+            if b >= 1_000_000_000 {
+                formatar_gb(b)
+            } else {
+                formatar_mb(b)
+            }
+        })
+        .unwrap_or_else(|| "não foi possível determinar".to_string());
+    Ok(format!(
+        "Pasta: {pasta} ({}). Espaço livre no disco: {livre_txt}. \
+         Consumo estimado a {bitrate} kbps: {dia}/dia (entrega) + {wav}/dia (prova WAV).",
+        if existe { "já existe" } else { "criada agora" },
+        livre_txt = livre_txt,
+        bitrate = bitrate_kbps,
+        dia = formatar_gb(bytes_por_dia(bitrate_kbps)),
+        wav = formatar_gb(bytes_por_dia(arquivo::BITRATE_WAV_PROVA_KBPS)),
+    ))
+}
+
+/// Limpeza automática das gravações antigas, a pedido do operador
+/// (a mesma limpeza corre sozinha ao iniciar a gravação). Apaga os
+/// ficheiros de áudio mais antigos que a retenção (em dias) e nunca
+/// apaga o segmento em gravação (`proteger`, quando indicado).
+/// Devolve quantos ficheiros e quantos MB foram removidos.
+#[tauri::command]
+fn limpar_gravacoes_antigas_cmd(
+    pasta: String,
+    retencao_dias: u32,
+    proteger: Option<String>,
+    estado: tauri::State<EstadoApp>,
+) -> Result<String, String> {
+    let caminho = Path::new(&pasta);
+    let proteger_caminho = proteger.as_deref().map(PathBuf::from);
+    // Nunca apagar o ficheiro da sessão em curso, mesmo sem o
+    // operador o indicar: procurar o nome do ficheiro atual da
+    // sessão dentro da pasta de gravações.
+    let proteger_sessao = estado.sessao.lock().ok().and_then(|s| {
+        s.as_ref().and_then(|sess| {
+            listar_ficheiros_audio(caminho).into_iter().find(|c| {
+                c.file_name()
+                    .map(|n| n.to_string_lossy() == sess.ficheiro_atual)
+                    .unwrap_or(false)
+            })
+        })
+    });
+    let proteger_final = proteger_caminho.or(proteger_sessao);
+    let r: ResultadoLimpeza =
+        limpar_gravacoes_antigas(caminho, retencao_dias, proteger_final.as_deref())?;
+    Ok(format!(
+        "Limpeza concluída: {} ficheiro(s) apagado(s), {} libertados; {} ficheiro(s) mantido(s) (retenção de {} dias). A limpeza apaga ficheiros inteiros — nunca edita uma gravação.",
+        r.apagados,
+        formatar_mb(r.bytes_libertados),
+        r.mantidos,
+        retencao_dias
+    ))
+}
+
+/// Compacta a base de índice das gravações (`radio.db`): corre
+/// `VACUUM` + `ANALYZE` e devolve o tamanho antes e depois.
+#[tauri::command]
+fn compactar_base_dados_cmd(pasta: String) -> Result<String, String> {
+    let r: ResultadoCompactacao = compactar_base_dados(Path::new(&pasta))?;
+    let economia = r.antes_bytes.saturating_sub(r.depois_bytes);
+    Ok(format!(
+        "Base de dados compactada: {} — antes: {}, depois: {} ({} poupados).",
+        r.base_dados,
+        formatar_mb(r.antes_bytes),
+        formatar_mb(r.depois_bytes),
+        formatar_mb(economia)
+    ))
+}
+
+/// Lista as gravações de uma pasta base, recursivamente (inclui as
+/// pastas por dia), ordenadas por nome.
+#[tauri::command]
+fn listar_gravacoes_recursivo(pasta: String) -> Result<Vec<GravacaoInfo>, String> {
+    let mut lista: Vec<GravacaoInfo> = Vec::new();
+    for caminho in listar_ficheiros_audio(Path::new(&pasta)) {
+        let meta = fs::metadata(&caminho).map_err(|e| {
+            format!(
+                "Não foi possível ler os metadados de {}: {e}",
+                caminho.display()
+            )
+        })?;
+        let modificado = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| iso_de_epoch(d.as_secs()))
+            .unwrap_or_default();
+        lista.push(GravacaoInfo {
+            nome: caminho
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            caminho: caminho.to_string_lossy().into_owned(),
+            tamanho_bytes: meta.len(),
+            modificado_em: modificado,
+        });
+    }
+    Ok(lista)
+}
+
+/// Exporta a lista de gravações de uma pasta base em CSV
+/// (nome, caminho, início, tamanho, modificado).
+#[tauri::command]
+fn exportar_gravacoes_csv(pasta: String) -> Result<String, String> {
+    let mut saida = String::from("nome,caminho,inicio,tamanho_bytes,modificado_em\n");
+    for caminho in listar_ficheiros_audio(Path::new(&pasta)) {
+        let nome = caminho
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let inicio = inicio_do_nome(&nome).unwrap_or_default();
+        let meta = fs::metadata(&caminho).map_err(|e| {
+            format!(
+                "Não foi possível ler os metadados de {}: {e}",
+                caminho.display()
+            )
+        })?;
+        let modificado = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| iso_de_epoch(d.as_secs()))
+            .unwrap_or_default();
+        saida.push_str(&format!(
+            "{},{},{},{},{}\n",
+            csv_campo(&nome),
+            csv_campo(&caminho.to_string_lossy()),
+            csv_campo(&inicio),
+            meta.len(),
+            csv_campo(&modificado),
+        ));
+    }
+    Ok(saida)
 }
 
 // ─── Relatórios a partir do log de execução do Play It! ────────────────
@@ -598,6 +807,12 @@ pub fn run() {
             gerar_comprovante_csv,
             calcular_hash,
             listar_gravacoes,
+            listar_gravacoes_recursivo,
+            exportar_gravacoes_csv,
+            estimativa_tamanho,
+            info_diretorio,
+            limpar_gravacoes_antigas_cmd,
+            compactar_base_dados_cmd,
             dispositivos_entrada,
             iniciar_gravacao,
             parar_gravacao,
@@ -707,6 +922,50 @@ mod tests {
         let erro = iniciar_sessao(config, None, &estado)
             .expect_err("mix_interno devia ser recusado no Record It!");
         assert!(erro.contains("Play It!"));
+    }
+
+    #[test]
+    fn iniciar_gravacao_corte_2_min_recusado_e_1_min_aceite_na_validacao() {
+        let estado = EstadoApp {
+            sessao: Mutex::new(None),
+            captura: Mutex::new(Captura::novo()),
+        };
+        let base = ConfigGravacao {
+            fonte: "loopback".to_string(),
+            formato: "mp3".to_string(),
+            bitrate_kbps: 128,
+            corte_minutos: 2,
+            pasta: std::env::temp_dir()
+                .join("record_it_teste_corte")
+                .to_string_lossy()
+                .into_owned(),
+            retencao_dias: 90,
+        };
+        let erro =
+            iniciar_sessao(base, None, &estado).expect_err("corte de 2 min devia ser recusado");
+        assert!(erro.contains("Corte inválido"), "erro: {erro}");
+        // Corte de 1 min passa a validação (falha depois, sem
+        // dispositivo de entrada neste VM — o erro já não é de corte).
+        let estado2 = EstadoApp {
+            sessao: Mutex::new(None),
+            captura: Mutex::new(Captura::novo()),
+        };
+        let config1 = ConfigGravacao {
+            fonte: "loopback".to_string(),
+            formato: "mp3".to_string(),
+            bitrate_kbps: 128,
+            corte_minutos: 1,
+            pasta: std::env::temp_dir()
+                .join("record_it_teste_corte1")
+                .to_string_lossy()
+                .into_owned(),
+            retencao_dias: 90,
+        };
+        let erro1 = iniciar_sessao(config1, None, &estado2)
+            .expect_err("sem dispositivo, a captura devia falhar");
+        assert!(!erro1.contains("Corte inválido"), "erro: {erro1}");
+        let _ = fs::remove_dir_all(std::env::temp_dir().join("record_it_teste_corte"));
+        let _ = fs::remove_dir_all(std::env::temp_dir().join("record_it_teste_corte1"));
     }
 
     #[test]
