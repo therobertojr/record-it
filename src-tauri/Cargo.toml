@@ -1,0 +1,37 @@
+[package]
+name = "record-it"
+version = "0.1.0"
+description = "Record It! — Gravação de censura/auditoria e relatórios ECAD/comprovante (automação de rádio)"
+authors = ["Roberto"]
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+
+[lib]
+name = "record_it_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# radio-core: crate pura de rádio (scheduler, playout, parser .txt, logger,
+# recorder, indexer ID3+hash, exportador ECAD). É o único sítio onde vive
+# lógica de rádio — os comandos Tauri deste ficheiro são finos e delegam
+# nele (guia §3.2).
+#
+# O radio-core está a ser construído em paralelo em
+# ~/workspace/radio-automacao/repos/radio-core/ e publicado em
+# https://github.com/therobertojr/radio-core (branch main).
+# Quando os 4 repositórios estiverem lado a lado em
+# ~/workspace/radio-automacao/repos/, pode usar-se a dependência local:
+#   radio-core = { path = "../radio-core" }
+# (ver README.md, secção "Dependência do radio-core").
+radio-core = { git = "https://github.com/therobertojr/radio-core", branch = "main" }
+
+[profile.release]
+lto = true
+codegen-units = 1
