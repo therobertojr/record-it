@@ -2,7 +2,7 @@
 name = "record-it"
 version = "0.1.0"
 description = "Record It! — Gravação de censura/auditoria e relatórios ECAD/comprovante (automação de rádio)"
-authors = ["Roberto"]
+authors = ["Roberto Oliveira de Lima Junior"]
 edition = "2021"
 rust-version = "1.77"
 license = "MIT"
