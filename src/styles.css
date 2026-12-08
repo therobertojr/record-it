@@ -1,27 +1,128 @@
-/* Record It! — tema escuro de estúdio (modo dark por defeito).
-   Cores só com variáveis CSS, para o painel ficar legível com a luz
-   baixa do estúdio. Nada de cores claras fixas no fundo. */
+/* Record It! — Material Design 3 (Material You) sobre a lógica de
+   playout do estudo visual (research_notes/
+   visuais-automacao-radio-20261208-2015/report.md §3).
+ *
+ * Referências: m3.material.io — color roles, type scale, shape,
+ * elevation, buttons, chips, cards, switch, slider, tabs.
+ *
+ * O Material dá a estrutura; o estudo dá os valores de rádio:
+ * - Tema claro por omissão; superfícies claras, divisores de 1 px,
+ *   elevação suave em vez de bordas grossas, densidade compacta mas
+ *   legível, sem gradientes chamativos nem "cara de IA" (nada de
+ *   roxo/azul neon em tudo, nada de cards flutuantes com sombra
+ *   exagerada). O vermelho é estado ("no ar"/REC, erro), não marca.
+ * - Todas as cores passam por variáveis CSS `--md-*` (papéis
+ *   Material); `src/lib/tema.ts` aplica os temas (Claro, Escuro,
+ *   Estúdio, Alto contraste, Personalizado) por cima destas variáveis.
+ *   As variáveis antigas (`--fundo`, `--painel`, `--destaque`, ...)
+ *   continuam definidas aqui e escritas por `tema.ts` como aliases.
+ *
+ * Escalas fixas (não misturar):
+ * - Formas: 4 px listas/campos densos · 12 px cartões · pill botões
+ *   e chips. Botões sempre pill; cartões sempre 12 px.
+ * - Elevação: nível 1 suave nos cartões claros; nos temas escuros a
+ *   elevação faz-se por superfície mais clara (Material), sem sombra.
+ * - Tipografia: escala Material (display/headline/title/body/label)
+ *   com pesos 400/500/700; números tabulares em tempos e relógios. */
 
 :root {
-  color-scheme: dark;
-  --fundo: #101216;
-  --painel: #181b21;
-  --painel-2: #1f232b;
-  --borda: #2c313c;
-  --texto: #e8eaf0;
-  --texto-fraco: #9aa3b2;
-  --destaque: #e5484d; /* vermelho "no ar" / REC */
-  --destaque-2: #f5a524; /* âmbar de aviso */
-  --ok: #46a758;
-  --musica: #3e9bff;
-  --comercial: #f5a524;
-  --vinheta: #8e7bff;
-  --hora-certa: #46a758;
-  --botao: #262b35;
-  --botao-texto: #e8eaf0;
-  --raio: 10px;
-  --fonte: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+
+  /* Papéis Material — tema claro (valores por omissão; tema.ts
+     substitui-os por tema). */
+  --md-primary: #2563eb;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #dbeafe;
+  --md-on-primary-container: #1e40af;
+  --md-secondary: #475569;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #e2e8f0;
+  --md-on-secondary-container: #1e293b;
+  --md-tertiary: #b45309;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #fef3c7;
+  --md-on-tertiary-container: #78350f;
+  --md-error: #dc2626;
+  --md-on-error: #ffffff;
+  --md-error-container: #fee2e2;
+  --md-on-error-container: #991b1b;
+  --md-surface: #ffffff;
+  --md-surface-dim: #e3e6e9;
+  --md-surface-bright: #ffffff;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f8f9fa;
+  --md-surface-container: #f2f3f5;
+  --md-surface-container-high: #e9ebee;
+  --md-surface-container-highest: #e0e3e7;
+  --md-surface-variant: #e8eaed;
+  --md-on-surface: #1a1d21;
+  --md-on-surface-variant: #5a636c;
+  --md-outline: #d9dee3;
+  --md-outline-variant: #e5e8eb;
+  --md-inverse-surface: #2e3138;
+  --md-inverse-on-surface: #f2f3f5;
+  --md-inverse-primary: #93b4ff;
+  --md-ok: #15803d;
+  --md-aviso-fundo: #fffbeb;
+  --md-aviso-borda: #d97706;
+  --md-aviso-texto: #92400e;
+  --md-musica: #b45309;
+  --md-musica-container: #fef3c7;
+  --md-comercial: #15803d;
+  --md-comercial-container: #dcfce7;
+  --md-vinheta: #2563eb;
+  --md-vinheta-container: #dbeafe;
+  --md-hora-certa: #475569;
+  --md-hora-certa-container: #e2e8f0;
+
+  /* Aliases antigos (compatibilidade; escritos por tema.ts). */
+  --fundo: var(--md-surface-container);
+  --painel: var(--md-surface);
+  --painel-2: var(--md-surface-container-low);
+  --borda: var(--md-outline);
+  --texto: var(--md-on-surface);
+  --texto-fraco: var(--md-on-surface-variant);
+  --texto-desabilitado: #9aa3ab;
+  --destaque: var(--md-primary);
+  --no-ar: var(--md-error);
+  --ok: var(--md-ok);
+  --aviso-fundo: var(--md-aviso-fundo);
+  --aviso-borda: var(--md-aviso-borda);
+  --aviso-texto: var(--md-aviso-texto);
+  --musica: var(--md-musica);
+  --comercial: var(--md-comercial);
+  --vinheta: var(--md-vinheta);
+  --hora-certa: var(--md-hora-certa);
+  --botao: var(--md-surface);
+  --botao-texto: var(--md-on-surface);
+
+  /* Forma (Material shape scale, adaptada): 4 px denso, 12 px cartão,
+     pill botões/chips. */
+  --forma-pequena: 4px;
+  --forma-cartao: 12px;
+  --forma-pill: 999px;
+
+  /* Elevação suave (Material elevation level 1) — só nos temas
+     claros; nos escuros a elevação é tonal (ver regra no fim). */
+  --elevacao-1: 0 1px 2px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.06);
+  --elevacao-2: 0 1px 3px rgb(0 0 0 / 0.1), 0 4px 8px rgb(0 0 0 / 0.08);
+
+  /* Tipografia Material (type scale) — família de sistema; Roboto é
+     a fonte do Material e, quando instalada, é a primeira da lista. */
+  --fonte: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
   --fonte-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* title-large 22/500 · title-medium 16/500 · title-small 14/500 */
+  --titulo-grande: 500 1.375rem/1.27 var(--fonte);
+  --titulo-medio: 500 1rem/1.5 var(--fonte);
+  --titulo-pequeno: 500 0.875rem/1.43 var(--fonte);
+  /* body-large 16/400 · body-medium 14/400 · body-small 12/400 */
+  --corpo-grande: 400 1rem/1.5 var(--fonte);
+  --corpo-medio: 400 0.875rem/1.43 var(--fonte);
+  --corpo-pequeno: 400 0.75rem/1.33 var(--fonte);
+  /* label-large 14/500 · label-medium 12/500 · label-small 11/500 */
+  --rotulo-grande: 500 0.875rem/1.43 var(--fonte);
+  --rotulo-medio: 500 0.75rem/1.33 var(--fonte);
+  --rotulo-pequeno: 500 0.6875rem/1.45 var(--fonte);
 }
 
 * {
@@ -35,11 +136,9 @@ body {
 }
 
 body {
-  background: var(--fundo);
-  color: var(--texto);
-  font-family: var(--fonte);
-  font-size: 15px;
-  line-height: 1.45;
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+  font: var(--corpo-medio);
 }
 
 #root {
@@ -47,26 +146,25 @@ body {
 }
 
 a {
-  color: var(--musica);
+  color: var(--md-primary);
 }
 
 h1,
 h2,
 h3 {
   margin: 0 0 0.5rem;
-  line-height: 1.2;
 }
 
 h1 {
-  font-size: 1.4rem;
+  font: var(--titulo-grande);
 }
 
 h2 {
-  font-size: 1.15rem;
+  font: var(--titulo-medio);
 }
 
 h3 {
-  font-size: 1rem;
+  font: var(--titulo-pequeno);
 }
 
 p {
@@ -75,13 +173,28 @@ p {
 
 small,
 .muted {
-  color: var(--texto-fraco);
+  color: var(--md-on-surface-variant);
 }
 
 code,
 .mono {
   font-family: var(--fonte-mono);
   font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ícones Material (SVG inline): alinham com o texto do botão. */
+.icone {
+  flex-shrink: 0;
+  vertical-align: -4px;
+}
+
+button .icone {
+  margin-right: 6px;
+}
+
+button .icone:only-child {
+  margin-right: 0;
 }
 
 .app {
@@ -92,25 +205,32 @@ code,
 
 .cabecalho {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--borda);
+  border-bottom: 1px solid var(--md-outline-variant);
   padding-bottom: 12px;
   margin-bottom: 16px;
+}
+
+.cabecalho-acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
 }
 
 .cabecalho .selo-rec {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--texto);
-  background: var(--painel-2);
-  border: 1px solid var(--borda);
-  border-radius: 999px;
+  font: var(--rotulo-medio);
+  letter-spacing: 0.05em;
+  color: var(--md-on-surface);
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--forma-pill);
   padding: 4px 12px;
 }
 
@@ -118,7 +238,7 @@ code,
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--destaque);
+  background: var(--md-error);
 }
 
 .cabecalho .selo-rec .bolinha.piscando {
@@ -135,38 +255,153 @@ code,
   }
 }
 
-.abas {
+/* Seletor de tema (cabeçalho) + editor de cores. */
+.seletor-tema {
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
 }
 
-.abas button {
-  background: var(--painel);
-  color: var(--texto);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  padding: 9px 16px;
-  font-size: 0.95rem;
+.seletor-tema-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seletor-tema-linha label {
+  font: var(--rotulo-pequeno);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-on-surface-variant);
+}
+
+.seletor-tema select {
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  border: 1px solid var(--md-outline);
+  border-radius: var(--forma-pequena);
+  padding: 6px 8px;
+  font: var(--corpo-medio);
+}
+
+.seletor-tema select:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 1px;
+}
+
+.editor-cores {
+  background: var(--md-surface);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--forma-cartao);
+  box-shadow: var(--elevacao-1);
+  padding: 12px;
+  width: min(460px, 90vw);
+}
+
+.grade-cores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.campo-cor label {
+  display: block;
+  font: var(--rotulo-pequeno);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-on-surface-variant);
+  margin-bottom: 4px;
+}
+
+.entrada-cor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.entrada-cor input[type="color"] {
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--forma-pequena);
+  background: var(--md-surface);
   cursor: pointer;
 }
 
-.abas button.ativa {
-  background: var(--destaque);
-  border-color: var(--destaque);
-  color: #fff;
-  font-weight: 700;
+/* Pré-visualização do tema (editor de cores): amostra viva com os
+   componentes Material — botão preenchido, tonal, chip, selo REC. */
+.pre-visualizacao {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--forma-cartao);
+  background: var(--md-surface-container-low);
+  padding: 12px;
+  margin: 10px 0;
 }
 
-.abas button:hover {
-  border-color: var(--texto-fraco);
+.pre-visualizacao-titulo {
+  font: var(--rotulo-pequeno);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-on-surface-variant);
+  margin: 0 0 8px;
 }
 
+.pre-visualizacao .linha-botoes {
+  margin: 0 0 8px;
+}
+
+.pre-visualizacao .link-exemplo {
+  color: var(--md-primary);
+  text-decoration: underline;
+}
+
+/* Navegação por abas (Material tabs): texto + indicador de 3 px no
+   separador ativo, sem caixas nem bordas. */
+.abas {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.abas .aba {
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--forma-pequena) var(--forma-pequena) 0 0;
+  padding: 10px 16px 9px;
+  font: var(--rotulo-grande);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.abas .aba:hover {
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+}
+
+.abas .aba.ativa {
+  color: var(--md-primary);
+  border-bottom-color: var(--md-primary);
+}
+
+.abas .aba:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: -2px;
+}
+
+/* Cartão (Material card, elevação 1): superfície + divisor fino. */
 .painel {
-  background: var(--painel);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
+  background: var(--md-surface);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--forma-cartao);
+  box-shadow: var(--elevacao-1);
   padding: 18px;
   margin-bottom: 16px;
 }
@@ -182,27 +417,32 @@ code,
   margin: 14px 0;
 }
 
+/* Rótulos de painel: label-small Material (11 px, caixa alta). */
 .campo label {
   display: block;
-  font-size: 0.85rem;
-  color: var(--texto-fraco);
+  font: var(--rotulo-pequeno);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-on-surface-variant);
   margin-bottom: 4px;
 }
 
 .campo select,
-.campo input {
+.campo input,
+.campo textarea {
   width: 100%;
-  background: var(--painel-2);
-  color: var(--texto);
-  border: 1px solid var(--borda);
-  border-radius: 8px;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  border: 1px solid var(--md-outline);
+  border-radius: var(--forma-pequena);
   padding: 9px 10px;
-  font-size: 0.95rem;
+  font: var(--corpo-medio);
 }
 
-.campo select:focus,
-.campo input:focus {
-  outline: 2px solid var(--musica);
+.campo select:focus-visible,
+.campo input:focus-visible,
+.campo textarea:focus-visible {
+  outline: 2px solid var(--md-primary);
   outline-offset: 1px;
 }
 
@@ -218,18 +458,26 @@ button {
   font-family: var(--fonte);
 }
 
+/* Botões Material (m3.material.io/components/button):
+   filled / tonal / outlined / text — sempre pill, label-large,
+   altura 40 px (32 px na variante pequena). */
 .botao {
-  background: var(--botao);
-  color: var(--botao-texto);
-  border: 1px solid var(--borda);
-  border-radius: 8px;
-  padding: 10px 18px;
-  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--md-surface);
+  color: var(--md-primary);
+  border: 1px solid var(--md-outline);
+  border-radius: var(--forma-pill);
+  padding: 0 24px;
+  height: 40px;
+  font: var(--rotulo-grande);
   cursor: pointer;
 }
 
 .botao:hover {
-  border-color: var(--texto-fraco);
+  background: var(--md-surface-container-high);
 }
 
 .botao:disabled {
@@ -237,76 +485,242 @@ button {
   cursor: not-allowed;
 }
 
+.botao:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.botao-pequeno {
+  height: 32px;
+  padding: 0 16px;
+  font: var(--rotulo-medio);
+}
+
+/* Filled button: primary + on-primary. */
+.botao-filled,
+.botao-primario {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.botao-filled:hover,
+.botao-primario:hover {
+  background: var(--md-primary);
+  filter: brightness(0.92);
+}
+
+/* Tonal button: secondary-container + on-secondary-container. */
+.botao-tonal {
+  background: var(--md-secondary-container);
+  border-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.botao-tonal:hover {
+  background: var(--md-secondary-container);
+  filter: brightness(0.94);
+}
+
+/* Text button: sem borda nem fundo. */
+.botao-texto {
+  background: transparent;
+  border-color: transparent;
+  color: var(--md-primary);
+}
+
+.botao-texto:hover {
+  background: var(--md-primary-container);
+}
+
+/* REC: error filled — o vermelho é estado, não marca. */
 .botao-rec {
-  background: var(--destaque);
-  border-color: var(--destaque);
-  color: #fff;
+  background: var(--md-error);
+  border-color: var(--md-error);
+  color: var(--md-on-error);
   font-weight: 700;
+}
+
+.botao-rec:hover {
+  background: var(--md-error);
+  filter: brightness(0.92);
 }
 
 .botao-parar {
-  background: var(--painel-2);
-  border-color: var(--destaque);
-  color: #fff;
+  background: var(--md-surface-container-low);
+  border-color: var(--md-error);
+  color: var(--md-on-surface);
   font-weight: 700;
 }
 
-.botao-primario {
-  background: var(--musica);
-  border-color: var(--musica);
-  color: #fff;
-  font-weight: 700;
+/* Interruptor Material (switch): trilho 52×32, polegar 16/24 px,
+   selecionado = primary. Usa <label class="interruptor"><input
+   type="checkbox"><span class="trilho"><span class="polegar" />
+   </span>Texto</label>. */
+.interruptor {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--rotulo-grande);
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+.interruptor input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.interruptor .trilho {
+  display: inline-flex;
+  align-items: center;
+  width: 52px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--forma-pill);
+  background: var(--md-surface-container-highest);
+  border: 2px solid var(--md-outline);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.interruptor .polegar {
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--md-outline);
+  transition: transform 0.15s ease, width 0.15s ease, height 0.15s ease,
+    background 0.15s ease, margin-left 0.15s ease;
+}
+
+.interruptor input:checked + .trilho {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+}
+
+.interruptor input:checked + .trilho .polegar {
+  width: 24px;
+  height: 24px;
+  margin-left: 20px;
+  background: var(--md-on-primary);
+}
+
+.interruptor input:focus-visible + .trilho {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.interruptor input:disabled + .trilho {
+  opacity: 0.5;
+}
+
+/* Deslizador Material (slider): trilho 4 px, polegar 20 px.
+   Usa <input type="range" class="deslizador">. */
+.deslizador {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  background: transparent;
+  cursor: pointer;
+  accent-color: var(--md-primary);
+}
+
+.deslizador::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--md-surface-container-highest);
+}
+
+.deslizador::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--md-primary);
+  border: 0;
+  box-shadow: var(--elevacao-1);
+}
+
+.deslizador::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--md-surface-container-highest);
+}
+
+.deslizador::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--md-primary);
+  border: 0;
+  box-shadow: var(--elevacao-1);
+}
+
+.deslizador:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 1px;
+}
+
+.deslizador:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .tempo-decorrido {
   font-family: var(--fonte-mono);
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 700;
   letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
 }
 
 .tempo-decorrido .etiqueta {
-  font-size: 0.8rem;
-  font-family: var(--fonte);
-  font-weight: 400;
-  color: var(--texto-fraco);
+  font: var(--rotulo-pequeno);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-on-surface-variant);
   display: block;
-  letter-spacing: normal;
 }
 
 .estado {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 700;
+  border-radius: var(--forma-pill);
+  font: var(--rotulo-medio);
 }
 
 .estado.gravando {
-  background: var(--destaque);
-  color: #fff;
+  background: var(--md-error);
+  color: var(--md-on-error);
 }
 
 .estado.parado {
-  background: var(--painel-2);
-  color: var(--texto-fraco);
-  border: 1px solid var(--borda);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  border: 1px solid var(--md-outline-variant);
 }
 
 .aviso {
-  background: #2a2113;
-  border: 1px solid var(--destaque-2);
-  color: #ffd9a0;
-  border-radius: 8px;
+  background: var(--md-tertiary-container);
+  border: 1px solid var(--md-outline-variant);
+  color: var(--md-on-tertiary-container);
+  border-radius: var(--forma-cartao);
   padding: 10px 12px;
   margin: 12px 0;
   font-size: 0.92rem;
 }
 
 .resultado {
-  background: var(--painel-2);
-  border: 1px solid var(--borda);
-  border-radius: 8px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--forma-cartao);
   padding: 12px;
   margin-top: 12px;
   white-space: pre-wrap;
@@ -318,30 +732,33 @@ button {
 }
 
 .resultado.ok {
-  border-color: var(--ok);
+  border-color: var(--md-ok);
 }
 
 .resultado.erro {
-  border-color: var(--destaque);
+  border-color: var(--md-error);
 }
 
+/* Listas densas: base 13 px, uma linha por item (estudo §3.2). */
 .tabela {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.92rem;
+  font-size: 13px;
 }
 
 .tabela th,
 .tabela td {
   text-align: left;
   padding: 7px 8px;
-  border-bottom: 1px solid var(--borda);
+  border-bottom: 1px solid var(--md-outline-variant);
   vertical-align: top;
 }
 
 .tabela th {
-  color: var(--texto-fraco);
-  font-weight: 600;
+  color: var(--md-on-surface-variant);
+  font: var(--rotulo-pequeno);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .tabela tr.clicavel {
@@ -350,38 +767,42 @@ button {
 
 .tabela tr.clicavel:hover td,
 .tabela tr.selecionada td {
-  background: var(--painel-2);
+  background: var(--md-surface-container-low);
 }
 
 .tabela tr.selecionada td {
-  outline: 1px solid var(--musica);
+  outline: 1px solid var(--md-primary);
   outline-offset: -1px;
 }
 
+/* Chips por tipo (estudo §3.4 + Material tonal chip): contentor
+   tonal + tinta do tipo + texto, nunca só cor. */
 .etiqueta-tipo {
   display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #fff;
+  padding: 2px 8px;
+  border-radius: var(--forma-pill);
+  border: 1px solid var(--md-outline-variant);
+  font: var(--rotulo-medio);
 }
 
 .etiqueta-tipo.musica {
-  background: var(--musica);
+  background: var(--md-musica-container);
+  color: var(--md-musica);
 }
 
 .etiqueta-tipo.comercial {
-  background: var(--comercial);
-  color: #241a00;
+  background: var(--md-comercial-container);
+  color: var(--md-comercial);
 }
 
 .etiqueta-tipo.vinheta {
-  background: var(--vinheta);
+  background: var(--md-vinheta-container);
+  color: var(--md-vinheta);
 }
 
 .etiqueta-tipo.hora-certa {
-  background: var(--hora-certa);
+  background: var(--md-hora-certa-container);
+  color: var(--md-hora-certa);
 }
 
 .linha-tempo {
@@ -396,40 +817,52 @@ button {
   align-items: center;
   gap: 10px;
   padding: 4px 0;
-  border-bottom: 1px dashed var(--borda);
+  border-bottom: 1px dashed var(--md-outline-variant);
 }
 
 .hora-linha .hora {
   font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
   width: 44px;
-  color: var(--texto-fraco);
+  color: var(--md-on-surface-variant);
   flex-shrink: 0;
 }
 
 .hora-linha .barra {
   flex: 1;
   height: 10px;
-  background: var(--painel-2);
-  border-radius: 999px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--forma-pill);
   overflow: hidden;
 }
 
 .hora-linha .barra .preenchimento {
   height: 100%;
-  background: var(--musica);
+  background: var(--md-primary);
 }
 
 .hora-linha .contador {
   width: 90px;
   text-align: right;
   font-size: 0.85rem;
-  color: var(--texto-fraco);
+  color: var(--md-on-surface-variant);
   flex-shrink: 0;
 }
 
 .rodape {
   margin-top: 24px;
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--md-outline-variant);
   padding-top: 12px;
   font-size: 0.85rem;
+}
+
+/* Temas escuros: elevação Material é tonal (superfície mais clara),
+   não sombra — os cartões perdem o box-shadow. */
+:root[data-tema="escuro"] .painel,
+:root[data-tema="estudio"] .painel,
+:root[data-tema="alto-contraste"] .painel,
+:root[data-tema="escuro"] .editor-cores,
+:root[data-tema="estudio"] .editor-cores,
+:root[data-tema="alto-contraste"] .editor-cores {
+  box-shadow: none;
 }
