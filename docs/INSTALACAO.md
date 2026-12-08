@@ -222,7 +222,7 @@ npm ci
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-Se o `radio-core` mudar (nova API ou novo layout `.exp`), o `cargo`
+Se o `radio-core` mudar (nova API de relatórios), o `cargo`
 descarrega a nova versão no próximo build — e os testes do
 `src-tauri/src/lib.rs` acusam logo qualquer divergência de assinatura.
 
