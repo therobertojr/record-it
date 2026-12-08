@@ -1,0 +1,152 @@
+import { invoke } from "@tauri-apps/api/core";
+
+/**
+ * Camada de acesso aos comandos Tauri do Record It!.
+ *
+ * Regra do projeto (guia §3.2): a UI só desenha estado e só chama
+ * comandos Tauri finos. Toda a lógica de rádio vive no `radio-core`
+ * (Rust puro) e é alcançada através destes comandos — nunca na UI.
+ *
+ * Os tipos abaixo espelham os tipos do `radio-core` que o contrato
+ * define. ATENÇÃO — TODO (a confirmar quando o `radio-core` ficar
+ * estável): os nomes e os campos em snake_case de `EcadRecord`
+ * (e de `PlayLogEntry`) têm de ser conferidos com a definição real
+ * do crate `radio_core`. Se algum campo divergir, é só aqui (e no
+ * `src-tauri/src/lib.rs`) que se ajusta — a UI não muda.
+ */
+
+// ---------------------------------------------------------------------------
+// Tipos do contrato com o radio-core
+// ---------------------------------------------------------------------------
+
+/** Registo de execução musical para o relatório ECAD.
+ *  Corresponde a `radio_core::ecad::EcadRecord`. */
+export interface EcadRecord {
+  /** Data e hora de início da execução, ex.: "2026-12-08T06:05:12". */
+  data_hora: string;
+  titulo: string;
+  artista: string;
+  album: string;
+  genero: string;
+  /** Duração em segundos. */
+  duracao_segundos: number;
+  /** Código do item no acervo (ex.: código numérico do spot/música). */
+  codigo: string;
+  /** SHA-256 do ficheiro tal como estava cadastrado. */
+  sha256: string;
+}
+
+/** Um ficheiro de gravação encontrado na pasta de gravações. */
+export interface GravacaoInfo {
+  nome: string;
+  caminho: string;
+  tamanho_bytes: number;
+  modificado_em: string;
+}
+
+/** Configuração de uma sessão de gravação (guia §6.2). */
+export interface ConfigGravacao {
+  /** "mix_interno" | "loopback" | "ambas" */
+  fonte: string;
+  /** "mp3" | "aac" | "opus" */
+  formato: string;
+  /** Bitrate em kbps: 32, 64, 96, 128, 192 ou 320. */
+  bitrate_kbps: number;
+  /** Corte (split) em minutos: 15, 30, 60, 120 ou 240. */
+  corte_minutos: number;
+  /** Pasta base das gravações (os ficheiros vão para `Gravacoes/YYYY-MM-DD/`). */
+  pasta: string;
+  /** Retenção em dias; gravações mais antigas são apagadas automaticamente. */
+  retencao_dias: number;
+}
+
+/** Uma linha do log de execução, para o comprovante de anunciante. */
+export interface LinhaComprovante {
+  data_hora: string;
+  codigo: string;
+  titulo: string;
+  cliente: string;
+  duracao_segundos: number;
+  ficheiro_gravacao: string;
+  /** Posição (timestamp) do spot dentro do ficheiro de gravação, ex.: "00:14:32". */
+  timestamp_no_ficheiro: string;
+  sha256_gravacao: string;
+}
+
+// ---------------------------------------------------------------------------
+// Comandos Tauri (definidos em src-tauri/src/lib.rs)
+// ---------------------------------------------------------------------------
+
+/** Gera o relatório ECAD (.exp) a partir dos registos de execução.
+ *  O backend valida cada registo com `validate_ecad_record` e gera
+ *  cada linha com `to_exp_line` (radio-core). */
+export async function gerarRelatorioEcad(
+  entradas: EcadRecord[],
+): Promise<string> {
+  return invoke<string>("gerar_relatorio_ecad", { entradas });
+}
+
+/** Gera o mesmo relatório em CSV (para conferência na planilha). */
+export async function gerarRelatorioCsv(
+  entradas: EcadRecord[],
+): Promise<string> {
+  return invoke<string>("gerar_relatorio_csv", { entradas });
+}
+
+/** Gera o comprovante de veiculação de um anunciante em CSV. */
+export async function gerarComprovanteCsv(
+  linhas: LinhaComprovante[],
+): Promise<string> {
+  return invoke<string>("gerar_comprovante_csv", { linhas });
+}
+
+/** Calcula o SHA-256 e o MD5 de um ficheiro (via `radio_core::track::hash_file`).
+ *  Devolve `[sha256, md5]`. O SHA-256 é o hash de auditoria; o MD5
+ *  serve só para compatibilidade/deteção de duplicados. */
+export async function calcularHash(
+  caminho: string,
+): Promise<[string, string]> {
+  return invoke<[string, string]>("calcular_hash", { caminho });
+}
+
+/** Lista os ficheiros de gravação de uma pasta (ex.: `Gravacoes/2026-12-08`). */
+export async function listarGravacoes(pasta: string): Promise<GravacaoInfo[]> {
+  return invoke<GravacaoInfo[]>("listar_gravacoes", { pasta });
+}
+
+/**
+ * Inicia a gravação.
+ * ESQUELETO (Prompt 5 do guia §8.4): a captura real do mix bus
+ * interno / loopback WASAPI (Windows) e PipeWire/PulseAudio (Linux)
+ * ainda não existe. O comando guarda a configuração e devolve uma
+ * mensagem a explicar o estado — não inventa captura de áudio.
+ */
+export async function iniciarGravacao(
+  config: ConfigGravacao,
+): Promise<string> {
+  return invoke<string>("iniciar_gravacao", { config });
+}
+
+/** Para a gravação e devolve um resumo da sessão. */
+export async function pararGravacao(): Promise<string> {
+  return invoke<string>("parar_gravacao");
+}
+
+// ---------------------------------------------------------------------------
+// Utilitários locais (sem Tauri)
+// ---------------------------------------------------------------------------
+
+/** Descarrega um texto como ficheiro no navegador/WebView. */
+export function descarregarTexto(
+  nomeFicheiro: string,
+  conteudo: string,
+  tipoMime = "text/plain;charset=utf-8",
+): void {
+  const blob = new Blob([conteudo], { type: tipoMime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nomeFicheiro;
+  a.click();
+  URL.revokeObjectURL(url);
+}
