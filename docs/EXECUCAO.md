@@ -96,20 +96,46 @@ O `tauri.conf.json` já define `bundle.targets: ["msi", "deb",
    - **Ambas**: grava as duas e marca qual é qual.
 3. Escolha o **formato** (MP3 por defeito — é o que outros sistemas de
    automação e as emissoras já usam) e o **bitrate** (32 a 320 kbps; 128 kbps é um bom
-   ponto de partida para voz/música em censura).
-4. Escolha o **corte**: a cada 15 min, 30 min, 1 h, 2 h ou 4 h. O
-   ficheiro novo começa sem perder áudio na transição. Para auditoria
-   diária, 1 h é o valor habitual.
+   ponto de partida para voz/música em censura). Os bitrates **64, 128 e 320 kbps**
+   aparecem assinalados como recomendados. **Quanto maior a qualidade, maiores os
+   ficheiros** — a UI mostra a estimativa ao lado da escolha (cálculo:
+   bitrate × 3600 s / 8): 64 kbps ≈ 28,8 MB/hora, 128 kbps ≈ 57,6 MB/hora
+   (≈ 1,38 GB/dia), 320 kbps ≈ 144 MB/hora. Atenção: o ficheiro de prova é
+   sempre WAV (≈ 635 MB/hora), por isso o consumo real em disco é a soma da
+   prova WAV com o ficheiro de entrega.
+4. Escolha o **corte**: a cada 1 min, 5 min, 15 min, 30 min, 1 h, 2 h, 4 h,
+   8 h, 12 h ou 24 h. O ficheiro novo começa sem perder áudio na transição
+   (cada corte fecha o segmento com SHA-256 e abre o seguinte). Para
+   auditoria diária, 1 h é o valor habitual; cortes de 1 ou 5 minutos só
+   fazem sentido para testes ou para isolar trechos curtos — geram muitos
+   ficheiros.
 5. Confirme a **pasta base** (`Gravacoes`) e a **retenção** (90 dias por
-   defeito — as gravações mais antigas são apagadas automaticamente,
-   com aviso; ver §4.4).
+   defeito). A UI mostra o espaço livre no disco e o consumo estimado por
+   dia ao bitrate escolhido. A pasta é criada se não existir; se não for
+   possível criá-la, a gravação não arranca e o erro é mostrado.
 
-> **Estado atual (scaffold):** os controlos acima já guardam a
-> configuração e o botão "Iniciar gravação" regista a sessão — mas a
-> **captura real de áudio ainda não existe** (Prompt 5). O botão
-> devolve uma mensagem explícita a dizer isso. Não confunda o
-> esqueleto com uma gravação real: até a captura existir, nenhum áudio
-> é gravado.
+> **Limpeza automática:** ao iniciar a gravação, o Record It! apaga os
+> ficheiros de gravação mais antigos que a retenção (nunca o segmento em
+> gravação) e indica quantos ficheiros e quantos MB foram removidos. O
+> botão **"Limpar gravações antigas agora"** corre a mesma limpeza a
+> pedido, com confirmação. A limpeza apaga ficheiros inteiros — nunca
+> edita uma gravação por dentro. A retenção mínima é 1 dia.
+>
+> **Compactação da base de dados:** o índice das gravações é uma base
+> SQLite (`<pasta>/radio.db`, tabela `segmentos`: ficheiro, início, fim,
+> formato, bitrate, SHA-256, tamanho). O botão **"Compactar base de
+> dados"** corre `VACUUM` + `ANALYZE` e mostra o tamanho antes e depois.
+> A base é (re)indexada sempre que uma gravação para e antes de cada
+> compactação. O índice precisa do executável `sqlite3` instalado no
+> sistema; sem ele, os comandos de índice/compactação devolvem um erro
+> claro em vez de fingir que correram.
+
+> **Captura real:** a captura de áudio já existe (ver `captura.rs`):
+> a thread de captura lê o dispositivo de entrada (no Linux, o
+> monitor PipeWire/PulseAudio; no Windows, o loopback WASAPI não é
+> exposto pelo cpal — aí, grave o mix no Play It!). O ficheiro de
+> prova é WAV com SHA-256 no fecho; o formato de entrega é uma
+> conversão do WAV via ffmpeg.
 
 ### 4.2 Iniciar e parar a gravação
 
@@ -158,7 +184,7 @@ registo e o motivo — corrija o cadastro e volte a gerar.
 O comprovante em **PDF** ainda está por fazer (o CSV já tem o conteúdo
 completo) — ver `docs/RELATORIOS.md` §3.
 
-### 4.5 Consultar a linha do tempo
+### 4.5 Consultar a linha do tempo e o arquivo de gravações
 
 1. Vá à aba **Linha do tempo**.
 2. O gráfico mostra os itens do log por hora (0h–23h). As horas sem
@@ -167,15 +193,26 @@ completo) — ver `docs/RELATORIOS.md` §3.
    dentro do ficheiro de gravação. O salto fica registado no painel
    (ficheiro + `HH:MM:SS` + segundo do dia).
 
-> **Estado atual (scaffold):** os dados são os de exemplo
+> **Estado atual:** os dados da Linha do tempo são os de exemplo
 > (`fixtures/log-exemplo.csv`). No v1, a tabela lê o log de execução
-> do Play It! e o clique abre o reprodutor com seek para esse segundo
-> (reprodutor ainda por implementar — Prompt 5).
+> do Play It!; a escuta com seek já existe na aba **Arquivo** (abaixo).
+
+4. Vá à aba **Arquivo** para pesquisar as gravações reais: escolha a
+   pasta base, filtre por data (`AAAA-MM-DD`) e por hora inicial/final
+   e/ou por nome, e clique em **"Listar gravações"**. Clique em
+   **"Ouvir"** num ficheiro para o reproduzir no leitor embutido e use
+   **"Saltar para a hora"** (`HH:MM:SS`) para ouvir a partir de um
+   timestamp exato dentro do ficheiro. **"Exportar lista (CSV)"**
+   descarrega a lista filtrada (nome, caminho, início, tamanho,
+   modificado). Ouvir nunca altera a gravação.
 
 ### 4.6 Retenção e disco cheio
 
 - **Retenção:** as gravações mais antigas do que N dias (configurado
-  no painel) são apagadas automaticamente, com aviso ao operador.
+  no painel, mínimo 1 dia) são apagadas automaticamente ao iniciar a
+  gravação — nunca o segmento em gravação. O botão **"Limpar
+  gravações antigas agora"** corre a mesma limpeza a pedido, com
+  confirmação, e indica quantos ficheiros e quantos MB foram removidos.
 - **Disco cheio:** a regra é **alertar e parar a gravação nova, nunca
   apagar prova sem confirmação do administrador** (guia §6.2). Se o
   disco encher, pare a gravação, liberte espaço (ou mova as gravações
