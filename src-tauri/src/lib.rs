@@ -16,19 +16,21 @@
 //! - `ecad::{EcadRecord, validate_ecad_record, to_exp_line}` — registo
 //!   ECAD, validação de layout e geração da linha `.exp`.
 //!
-//! TODO (a confirmar quando o `radio-core` ficar estável — ele está a
-//! ser construído em paralelo): as assinaturas assumidas neste ficheiro
-//! são
-//! - `validate_ecad_record(&EcadRecord) -> Result<(), String>`
-//! - `to_exp_line(&EcadRecord) -> Result<String, String>`
-//! - `hash_file(&Path) -> Result<(String, String), String>`,
+//! TODO (verificado contra o `radio-core` real 0.1.0 com `cargo check`
+//! em 08/12/2026): as assinaturas reais do core são
+//! - `validate_ecad_record(&EcadRecord) -> Vec<String>` (lista de erros;
+//!   vazia = válido — NÃO devolve `Result`)
+//! - `to_exp_line(&EcadRecord) -> Result<String, String>` (devolve
+//!   sempre `Err` até o layout `.exp` ser confirmado com o ECAD —
+//!   é de propósito, ver `radio_core::ecad`)
+//! - `hash_file(impl AsRef<Path>) -> io::Result<(String, String)>`,
 //!   em que o par é `(sha256, md5)`
-//! - os campos de `EcadRecord` em snake_case usados abaixo
-//!   (`data_hora`, `titulo`, `artista`, `album`, `genero`,
-//!   `duracao_segundos`, `codigo`, `sha256`).
-//! Se alguma assinatura ou campo divergir da definição real do
-//! `radio_core`, o ajuste é feito SÓ neste ficheiro (e em
-//! `src/lib/api.ts`) — a UI não muda.
+//! - `EcadRecord` só tem `title: String`, `artist: String`,
+//!   `duration_ms: u64` e `album: Option<String>` — NÃO tem
+//!   `data_hora`, `codigo`, `genero`, `duracao_segundos` nem `sha256`.
+//!   Por isso este ficheiro define `EntradaEcad` (o formato que a UI
+//!   envia, com os campos em português) e converte para o
+//!   `EcadRecord` do core em `para_ecad_record` — a UI não muda.
 //!
 //! # A gravação é prova
 //!
@@ -39,12 +41,18 @@
 //! detetar adulteração posterior.
 
 use radio_core::ecad::{to_exp_line, validate_ecad_record, EcadRecord};
+use radio_core::play_log::PlayLog;
+use radio_core::relatorio::{relatorio_ecad_csv, relatorio_musicas, relatorio_spots};
 use radio_core::track::hash_file;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+pub mod captura;
+
+use captura::{Captura, ConfigCaptura};
 
 // ---------------------------------------------------------------------------
 // Tipos de IPC (espelham `src/lib/api.ts`)
@@ -75,6 +83,38 @@ pub struct ConfigGravacao {
     pub retencao_dias: u32,
 }
 
+/// Uma entrada de relatório ECAD tal como a UI a envia (campos em
+/// português, espelha `EcadRecord` em `src/lib/api.ts`).
+///
+/// O `radio_core::ecad::EcadRecord` só tem `title`, `artist`,
+/// `duration_ms` e `album` — a conversão faz-se em
+/// `para_ecad_record` (duração em segundos → milissegundos).
+#[derive(Debug, Clone, Deserialize)]
+pub struct EntradaEcad {
+    pub data_hora: String,
+    pub titulo: String,
+    pub artista: String,
+    pub album: String,
+    pub genero: String,
+    pub duracao_segundos: u64,
+    pub codigo: String,
+    pub sha256: String,
+}
+
+/// Converte uma entrada da UI para o `EcadRecord` do `radio-core`.
+fn para_ecad_record(e: &EntradaEcad) -> EcadRecord {
+    EcadRecord {
+        title: e.titulo.clone(),
+        artist: e.artista.clone(),
+        duration_ms: e.duracao_segundos.saturating_mul(1000),
+        album: if e.album.trim().is_empty() {
+            None
+        } else {
+            Some(e.album.clone())
+        },
+    }
+}
+
 /// Uma linha do comprovante de veiculação de um anunciante.
 #[derive(Debug, Clone, Deserialize)]
 pub struct LinhaComprovante {
@@ -88,9 +128,9 @@ pub struct LinhaComprovante {
     pub sha256_gravacao: String,
 }
 
-/// Estado de uma sessão de gravação em curso (esqueleto — ver
-/// `iniciar_gravacao`).
-#[derive(Debug, Clone)]
+/// Estado de uma sessão de gravação em curso (captura real, ver
+/// `captura.rs`). A sessão guarda a configuração validada e a
+/// captura (thread dona do stream de entrada + Gravador do core).
 struct SessaoGravacao {
     config: ConfigGravacao,
     /// Início da sessão, em segundos desde a época Unix (UTC).
@@ -100,6 +140,7 @@ struct SessaoGravacao {
 
 struct EstadoApp {
     sessao: Mutex<Option<SessaoGravacao>>,
+    captura: Mutex<Captura>,
 }
 
 // ---------------------------------------------------------------------------
@@ -149,11 +190,7 @@ fn agora_epoch_s() -> u64 {
 /// Nome do ficheiro de gravação (guia §6.2):
 /// `YYYY-MM-DD_HH-MM-SS_fonte.ext`
 /// ex.: `2026-12-08_06-00-00_mix.mp3`.
-fn nome_ficheiro_gravacao(
-    inicio_epoch_s: u64,
-    fonte: &str,
-    formato: &str,
-) -> String {
+fn nome_ficheiro_gravacao(inicio_epoch_s: u64, fonte: &str, formato: &str) -> String {
     let (a, m, d, h, mi, s) = civil_de_epoch(inicio_epoch_s);
     let rotulo_fonte = match fonte {
         "mix_interno" => "mix",
@@ -196,12 +233,19 @@ fn caminho_gravacoes_do_dia(config: &ConfigGravacao, inicio_epoch_s: u64) -> Pat
 /// o layout definitivo — ele usa o layout que o `radio-core` validar
 /// (ver `docs/RELATORIOS.md`).
 #[tauri::command]
-fn gerar_relatorio_ecad(entradas: Vec<EcadRecord>) -> Result<String, String> {
+fn gerar_relatorio_ecad(entradas: Vec<EntradaEcad>) -> Result<String, String> {
     let mut linhas: Vec<String> = Vec::with_capacity(entradas.len());
     for (i, entrada) in entradas.iter().enumerate() {
-        validate_ecad_record(entrada)
-            .map_err(|e| format!("Registo {} inválido para o ECAD: {e}", i + 1))?;
-        let linha = to_exp_line(entrada)
+        let registo = para_ecad_record(entrada);
+        let erros = validate_ecad_record(&registo);
+        if !erros.is_empty() {
+            return Err(format!(
+                "Registo {} inválido para o ECAD: {}",
+                i + 1,
+                erros.join(" ")
+            ));
+        }
+        let linha = to_exp_line(&registo)
             .map_err(|e| format!("Registo {}: falha ao gerar a linha .exp: {e}", i + 1))?;
         linhas.push(linha);
     }
@@ -211,10 +255,9 @@ fn gerar_relatorio_ecad(entradas: Vec<EcadRecord>) -> Result<String, String> {
 /// Gera o mesmo relatório em CSV, para conferência na planilha.
 /// (CSV gerado localmente, em Rust puro — não passa pelo layout `.exp`.)
 #[tauri::command]
-fn gerar_relatorio_csv(entradas: Vec<EcadRecord>) -> Result<String, String> {
-    let mut saida = String::from(
-        "data_hora,codigo,titulo,artista,album,genero,duracao_segundos,sha256\n",
-    );
+fn gerar_relatorio_csv(entradas: Vec<EntradaEcad>) -> Result<String, String> {
+    let mut saida =
+        String::from("data_hora,codigo,titulo,artista,album,genero,duracao_segundos,sha256\n");
     for e in &entradas {
         saida.push_str(&format!(
             "{},{},{},{},{},{},{},{}\n",
@@ -278,8 +321,8 @@ fn listar_gravacoes(pasta: String) -> Result<Vec<GravacaoInfo>, String> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
-    let entradas = fs::read_dir(dir)
-        .map_err(|e| format!("Não foi possível ler a pasta {pasta}: {e}"))?;
+    let entradas =
+        fs::read_dir(dir).map_err(|e| format!("Não foi possível ler a pasta {pasta}: {e}"))?;
     let mut lista: Vec<GravacaoInfo> = Vec::new();
     for entrada in entradas {
         let entrada = entrada.map_err(|e| format!("Erro ao ler a pasta {pasta}: {e}"))?;
@@ -287,13 +330,22 @@ fn listar_gravacoes(pasta: String) -> Result<Vec<GravacaoInfo>, String> {
         let eh_audio = caminho
             .extension()
             .and_then(|ext| ext.to_str())
-            .map(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "aac" | "opus" | "m4a" | "wav"))
+            .map(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "mp3" | "aac" | "opus" | "m4a" | "wav"
+                )
+            })
             .unwrap_or(false);
         if !caminho.is_file() || !eh_audio {
             continue;
         }
-        let meta = fs::metadata(&caminho)
-            .map_err(|e| format!("Não foi possível ler os metadados de {}: {e}", caminho.display()))?;
+        let meta = fs::metadata(&caminho).map_err(|e| {
+            format!(
+                "Não foi possível ler os metadados de {}: {e}",
+                caminho.display()
+            )
+        })?;
         let modificado = meta
             .modified()
             .ok()
@@ -314,30 +366,50 @@ fn listar_gravacoes(pasta: String) -> Result<Vec<GravacaoInfo>, String> {
     Ok(lista)
 }
 
-/// Inicia a gravação.
+/// Dispositivos de entrada disponíveis (nomes do cpal). No Linux,
+/// os monitores do PipeWire/PulseAudio aparecem como "Monitor of …".
+#[tauri::command]
+fn dispositivos_entrada() -> Vec<String> {
+    captura::dispositivos_entrada()
+}
+
+/// Inicia a gravação a partir de um dispositivo de entrada do SO.
 ///
-/// ESQUELETO DOCUMENTADO — Prompt 5 do guia (§8.4). A captura real do
-/// mix bus interno / loopback WASAPI (Windows) e PipeWire/PulseAudio
-/// (Linux) AINDA NÃO EXISTE neste scaffold: não foi inventada nenhuma
-/// API de captura de áudio (ver AGENTS.md §3). Este comando apenas:
-/// 1. valida a configuração (fonte, formato, bitrate, corte, retenção);
-/// 2. guarda a sessão em memória;
-/// 3. calcula o nome do primeiro ficheiro
-///    (`<pasta>/YYYY-MM-DD/YYYY-MM-DD_HH-MM-SS_fonte.ext`).
+/// A captura é real (ver `captura.rs`): a thread de captura é dona
+/// do stream de entrada do cpal e escreve no `Gravador` do
+/// radio-core (WAV PCM 16-bit, com SHA-256 no fecho de cada
+/// segmento). O formato configurado (`mp3`/`aac`/`opus`) é o formato
+/// de entrega: cada segmento fechado é convertido com o `ffmpeg`
+/// quando ele existe; o WAV original fica sempre guardado, como
+/// prova.
 ///
-/// Quando a captura existir, é este comando que a arranca — a UI não
-/// muda. Até lá, o comando devolve uma mensagem a dizer
-/// explicitamente que a captura ainda não está implementada, para
-/// ninguém confundir o esqueleto com uma gravação real.
+/// A fonte "mix_interno"/"ambas" é recusada aqui: o mix bus interno
+/// grava-se no Play It! (`motor_gravar_mix`) — o Record It! grava a
+/// prova a partir do loopback/monitor do SO. No Windows, o loopback
+/// WASAPI não é exposto pelo cpal: se não houver dispositivo de
+/// entrada, o comando devolve o erro com essa explicação.
 #[tauri::command]
 fn iniciar_gravacao(
     config: ConfigGravacao,
+    dispositivo: Option<String>,
     estado: tauri::State<EstadoApp>,
 ) -> Result<String, String> {
-    if !matches!(config.fonte.as_str(), "mix_interno" | "loopback" | "ambas") {
+    iniciar_sessao(config, dispositivo, &estado)
+}
+
+/// Lógica de `iniciar_gravacao` sem o invólucro Tauri (para os testes).
+fn iniciar_sessao(
+    config: ConfigGravacao,
+    dispositivo: Option<String>,
+    estado: &EstadoApp,
+) -> Result<String, String> {
+    if !matches!(
+        config.fonte.as_str(),
+        "mix_interno" | "loopback" | "ambas" | "entrada"
+    ) {
         return Err(format!("Fonte desconhecida: {}", config.fonte));
     }
-    if !matches!(config.formato.as_str(), "mp3" | "aac" | "opus") {
+    if !matches!(config.formato.as_str(), "wav" | "mp3" | "aac" | "opus") {
         return Err(format!("Formato desconhecido: {}", config.formato));
     }
     if !matches!(config.bitrate_kbps, 32 | 64 | 96 | 128 | 192 | 320) {
@@ -359,8 +431,23 @@ fn iniciar_gravacao(
     }
 
     let inicio = agora_epoch_s();
-    let ficheiro = nome_ficheiro_gravacao(inicio, &config.fonte, &config.formato);
+    let ficheiro = nome_ficheiro_gravacao(inicio, &config.fonte, "wav");
     let pasta_dia = caminho_gravacoes_do_dia(&config, inicio);
+    let config_captura = ConfigCaptura {
+        fonte: config.fonte.clone(),
+        dispositivo,
+        formato: config.formato.clone(),
+        bitrate_kbps: config.bitrate_kbps,
+        corte_ms: (config.corte_minutos as u64).saturating_mul(60_000),
+        pasta: PathBuf::from(&config.pasta),
+    };
+    let resumo = {
+        let mut captura = estado
+            .captura
+            .lock()
+            .map_err(|_| "Captura bloqueada.".to_string())?;
+        captura.iniciar(config_captura)?
+    };
     *sessao = Some(SessaoGravacao {
         config: config.clone(),
         inicio_epoch_s: inicio,
@@ -368,10 +455,10 @@ fn iniciar_gravacao(
     });
 
     Ok(format!(
-        "Sessão de gravação registada (ESQUELETO — captura de áudio ainda por implementar, Prompt 5).\n\
-         Fonte: {fonte} | Formato: {formato} {bitrate} kbps | Corte: {corte} min | Retenção: {retencao} dias\n\
+        "Gravação iniciada: {resumo}\n\
+         Fonte: {fonte} | Formato de entrega: {formato} {bitrate} kbps | Corte: {corte} min | Retenção: {retencao} dias\n\
          Primeiro ficheiro (previsto): {pasta}/{ficheiro}\n\
-         ATENÇÃO: nenhum áudio está a ser gravado neste scaffold — a captura do mix bus / loopback ainda não existe.",
+         O ficheiro de prova é sempre WAV (com SHA-256 no fecho); o formato de entrega é uma conversão do WAV, via ffmpeg.",
         fonte = config.fonte,
         formato = config.formato,
         bitrate = config.bitrate_kbps,
@@ -382,11 +469,8 @@ fn iniciar_gravacao(
     ))
 }
 
-/// Para a gravação e devolve um resumo da sessão.
-///
-/// Quando a captura existir, é aqui que o ficheiro é fechado e o seu
-/// SHA-256 é registado no índice de gravações (guia §6.5). Neste
-/// scaffold, apenas encerra a sessão registada em memória.
+/// Para a gravação, fecha o segmento atual (com SHA-256) e devolve
+/// o resumo da sessão: segmentos gravados e ficheiros convertidos.
 #[tauri::command]
 fn parar_gravacao(estado: tauri::State<EstadoApp>) -> Result<String, String> {
     let mut sessao = estado
@@ -397,13 +481,108 @@ fn parar_gravacao(estado: tauri::State<EstadoApp>) -> Result<String, String> {
         .take()
         .ok_or_else(|| "Não há nenhuma gravação em curso.".to_string())?;
     let duracao_s = agora_epoch_s().saturating_sub(s.inicio_epoch_s);
-    Ok(format!(
-        "Sessão de gravação parada (esqueleto).\n\
-         Ficheiro: {}\n\
-         Duração registada: {} s\n\
-         TODO (Prompt 5): ao fechar o ficheiro real, calcular e registar o seu SHA-256 no índice de gravações.",
-        s.ficheiro_atual, duracao_s,
-    ))
+    let (segmentos, convertidos) = {
+        let mut captura = estado
+            .captura
+            .lock()
+            .map_err(|_| "Captura bloqueada.".to_string())?;
+        let segmentos = captura.parar()?;
+        let convertidos = captura.convertidos();
+        (segmentos, convertidos)
+    };
+    let mut resumo = format!(
+        "Gravação parada.\nFonte: {} | Formato de entrega: {}\nFicheiro (previsto): {}\nDuração registada: {} s\nSegmentos fechados (WAV, com SHA-256): {}",
+        s.config.fonte,
+        s.config.formato,
+        s.ficheiro_atual,
+        duracao_s,
+        segmentos.len()
+    );
+    for seg in &segmentos {
+        resumo.push_str(&format!(
+            "\n- {} ({} ms, sha256 {})",
+            seg.caminho.display(),
+            seg.duracao_ms,
+            seg.sha256
+        ));
+    }
+    if !convertidos.is_empty() {
+        resumo.push_str("\nFicheiros convertidos (entrega):");
+        for caminho in &convertidos {
+            resumo.push_str(&format!("\n- {}", caminho.display()));
+        }
+    }
+    Ok(resumo)
+}
+
+// ─── Relatórios a partir do log de execução do Play It! ────────────────
+// O relatório nasce do log de execução (fonte da verdade), cruzado
+// com o cadastro (ID3 guardada no cadastro + SHA-256). Nesta fatia,
+// o cadastro é vazio (o índice do acervo chega com o Registrar):
+// o relatório usa os títulos/artistas/SHA-256 do próprio log e
+// assinala "sem cadastro" quando não há cadastro para cruzar. A
+// divergência "ficheiro alterado desde o cadastro" só aparece
+// quando há cadastro — ver `radio_core::relatorio`.
+
+/// Lê o log de execução do Play It! em CSV (`motor_log_csv`).
+fn log_do_csv(log_csv: &str) -> Result<PlayLog, String> {
+    PlayLog::from_csv(log_csv)
+}
+
+/// Relatório de músicas executadas (ECAD) em CSV, a partir do log.
+/// Formato próprio e documentado (o `.exp` continua bloqueado — ver
+/// `gerar_relatorio_ecad`).
+#[tauri::command]
+fn relatorio_musicas_do_log(log_csv: String) -> Result<String, String> {
+    let log = log_do_csv(&log_csv)?;
+    let linhas = relatorio_musicas(&log, &[]);
+    let mut saida = String::from(
+        "started_at,codigo,titulo,artista,duracao_ms,sha256_quando_tocou,sha256_cadastro,divergencia\n",
+    );
+    for l in linhas {
+        saida.push_str(&format!(
+            "{},{},{},{},{},{},{},{}\n",
+            csv_campo(&l.started_at),
+            csv_campo(&l.codigo.unwrap_or_default()),
+            csv_campo(&l.titulo),
+            csv_campo(&l.artista),
+            l.duracao_ms.map(|d| d.to_string()).unwrap_or_default(),
+            csv_campo(&l.sha256_quando_tocou.unwrap_or_default()),
+            csv_campo(&l.sha256_cadastro.unwrap_or_default()),
+            csv_campo(&l.divergencia.unwrap_or_default()),
+        ));
+    }
+    Ok(saida)
+}
+
+/// Relatório de spots executados (comprovante de anunciante) em CSV,
+/// a partir do log.
+#[tauri::command]
+fn relatorio_spots_do_log(log_csv: String) -> Result<String, String> {
+    let log = log_do_csv(&log_csv)?;
+    let linhas = relatorio_spots(&log, &[]);
+    let mut saida =
+        String::from("started_at,codigo,titulo,duracao_ms,sha256_quando_tocou,divergencia\n");
+    for l in linhas {
+        saida.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            csv_campo(&l.started_at),
+            csv_campo(&l.codigo.unwrap_or_default()),
+            csv_campo(&l.titulo),
+            l.duracao_ms.map(|d| d.to_string()).unwrap_or_default(),
+            csv_campo(&l.sha256_quando_tocou.unwrap_or_default()),
+            csv_campo(&l.divergencia.unwrap_or_default()),
+        ));
+    }
+    Ok(saida)
+}
+
+/// Relatório ECAD em CSV (formato próprio documentado), a partir do
+/// log. O `.exp` continua bloqueado até o layout ser confirmado.
+#[tauri::command]
+fn relatorio_ecad_csv_do_log(log_csv: String) -> Result<String, String> {
+    let log = log_do_csv(&log_csv)?;
+    Ok(relatorio_ecad_csv(&log, &[]))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -411,6 +590,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(EstadoApp {
             sessao: Mutex::new(None),
+            captura: Mutex::new(Captura::novo()),
         })
         .invoke_handler(tauri::generate_handler![
             gerar_relatorio_ecad,
@@ -418,8 +598,12 @@ pub fn run() {
             gerar_comprovante_csv,
             calcular_hash,
             listar_gravacoes,
+            dispositivos_entrada,
             iniciar_gravacao,
-            parar_gravacao
+            parar_gravacao,
+            relatorio_musicas_do_log,
+            relatorio_spots_do_log,
+            relatorio_ecad_csv_do_log
         ])
         .run(tauri::generate_context!())
         .expect("Erro ao iniciar o Record It!");
@@ -435,21 +619,18 @@ mod tests {
 
     #[test]
     fn civil_de_epoch_2026_12_08_06_00_00_utc() {
-        // 2026-12-08T06:00:00Z = 1796776800 segundos desde a época.
-        assert_eq!(
-            civil_de_epoch(1_796_776_800),
-            (2026, 12, 8, 6, 0, 0)
-        );
+        // 2026-12-08T06:00:00Z = 1796709600 segundos desde a época.
+        assert_eq!(civil_de_epoch(1_796_709_600), (2026, 12, 8, 6, 0, 0));
     }
 
     #[test]
     fn nome_ficheiro_gravacao_formato_do_guia() {
         assert_eq!(
-            nome_ficheiro_gravacao(1_796_776_800, "mix_interno", "mp3"),
+            nome_ficheiro_gravacao(1_796_709_600, "mix_interno", "mp3"),
             "2026-12-08_06-00-00_mix.mp3"
         );
         assert_eq!(
-            nome_ficheiro_gravacao(1_796_776_800, "loopback", "aac"),
+            nome_ficheiro_gravacao(1_796_709_600, "loopback", "aac"),
             "2026-12-08_06-00-00_loopback.aac"
         );
     }
@@ -464,7 +645,8 @@ mod tests {
     #[test]
     fn gerar_relatorio_csv_vazio_so_tem_cabecalho() {
         let csv = gerar_relatorio_csv(Vec::new()).expect("CSV vazio");
-        assert!(csv.starts_with("data_hora,codigo,titulo,artista,album,genero,duracao_segundos,sha256\n"));
+        assert!(csv
+            .starts_with("data_hora,codigo,titulo,artista,album,genero,duracao_segundos,sha256\n"));
         assert_eq!(csv.lines().count(), 1);
     }
 
@@ -476,9 +658,62 @@ mod tests {
 
     #[test]
     fn listar_gravacoes_pasta_inexistente_devolve_vazio() {
-        let lista = listar_gravacoes("pasta-que-nao-existe-12345".to_string())
-            .expect("pasta inexistente");
+        let lista =
+            listar_gravacoes("pasta-que-nao-existe-12345".to_string()).expect("pasta inexistente");
         assert!(lista.is_empty());
+    }
+
+    #[test]
+    fn relatorio_musicas_do_log_a_partir_do_csv_do_play_it() {
+        // Log tal como o Play It! o devolve (motor_log_csv).
+        let csv = "started_at,ended_at,track_code,title_snapshot,artist_snapshot,sha256_snapshot,item_type,origin,operator,aired,cut_reason\n\
+                   2026-12-08T06:05:00-03:00,2026-12-08T06:08:00-03:00,1234,Musica FM,Artista X,,musica,programado,operador,true,\n\
+                   2026-12-08T06:08:00-03:00,2026-12-08T06:08:30-03:00,55,Spot 0055,,,comercial,programado,operador,true,\n\
+                   2026-12-08T06:09:00-03:00,,99,Spot em falta,,,comercial,programado,operador,false,ficheiro em falta\n";
+        let musicas = relatorio_musicas_do_log(csv.to_string()).expect("relatório de músicas");
+        assert!(musicas.contains("Musica FM"));
+        assert!(musicas.contains("1234"));
+        // O spot não entra no relatório de músicas.
+        assert!(!musicas.contains("Spot 0055"));
+        let spots = relatorio_spots_do_log(csv.to_string()).expect("relatório de spots");
+        assert!(spots.contains("Spot 0055"));
+        // O spot em falta (aired=false) não entra no comprovante.
+        assert!(!spots.contains("Spot em falta"));
+        let ecad = relatorio_ecad_csv_do_log(csv.to_string()).expect("relatório ECAD CSV");
+        assert!(ecad.contains("Musica FM"));
+    }
+
+    #[test]
+    fn relatorio_do_log_com_csv_invalido_da_erro() {
+        let erro = relatorio_musicas_do_log("isto não é um CSV do log".to_string())
+            .expect_err("CSV inválido devia falhar");
+        assert!(!erro.is_empty());
+    }
+
+    #[test]
+    fn iniciar_gravacao_mix_interno_aponta_para_o_play_it() {
+        let estado = EstadoApp {
+            sessao: Mutex::new(None),
+            captura: Mutex::new(Captura::novo()),
+        };
+        let config = ConfigGravacao {
+            fonte: "mix_interno".to_string(),
+            formato: "mp3".to_string(),
+            bitrate_kbps: 128,
+            corte_minutos: 60,
+            pasta: "Gravacoes".to_string(),
+            retencao_dias: 90,
+        };
+        let erro = iniciar_sessao(config, None, &estado)
+            .expect_err("mix_interno devia ser recusado no Record It!");
+        assert!(erro.contains("Play It!"));
+    }
+
+    #[test]
+    fn converter_segmento_sem_ffmpeg_ou_formato_invalido_devolve_none() {
+        assert!(
+            captura::converter_segmento(Path::new("/tmp/nao-existe.wav"), "flac", 128).is_none()
+        );
     }
 
     #[test]
@@ -488,8 +723,8 @@ mod tests {
         fs::create_dir_all(&dir).expect("criar pasta de teste");
         fs::write(dir.join("2026-12-08_06-00-00_mix.mp3"), b"fake").unwrap();
         fs::write(dir.join("notas.txt"), b"nao e audio").unwrap();
-        let lista = listar_gravacoes(dir.to_string_lossy().into_owned())
-            .expect("listar pasta de teste");
+        let lista =
+            listar_gravacoes(dir.to_string_lossy().into_owned()).expect("listar pasta de teste");
         assert_eq!(lista.len(), 1);
         assert_eq!(lista[0].nome, "2026-12-08_06-00-00_mix.mp3");
         assert_eq!(lista[0].tamanho_bytes, 4);
