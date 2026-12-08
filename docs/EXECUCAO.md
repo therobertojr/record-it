@@ -94,8 +94,8 @@ O `tauri.conf.json` já define `bundle.targets: ["msi", "deb",
      (WASAPI no Windows, monitor PipeWire/PulseAudio no Linux) — é a
      fonte de prova, complementar.
    - **Ambas**: grava as duas e marca qual é qual.
-3. Escolha o **formato** (MP3 por defeito — é o que o Logger 2.0 e as
-   emissoras já usam) e o **bitrate** (32 a 320 kbps; 128 kbps é um bom
+3. Escolha o **formato** (MP3 por defeito — é o que outros sistemas de
+   automação e as emissoras já usam) e o **bitrate** (32 a 320 kbps; 128 kbps é um bom
    ponto de partida para voz/música em censura).
 4. Escolha o **corte**: a cada 15 min, 30 min, 1 h, 2 h ou 4 h. O
    ficheiro novo começa sem perder áudio na transição. Para auditoria
