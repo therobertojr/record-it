@@ -38,7 +38,7 @@
    `Clock`, `FileStore`). É por isso que o mesmo core serve ao Play
    It!, ao Make It! e ao Record It!.
 4. **Um único caminho canónico por ação.** "Iniciar gravação", "gerar
-   relatório ECAD" e "calcular hash" têm um comando cada — a UI, uma
+   relatório de auditoria" e "calcular hash" têm um comando cada — a UI, uma
    futura automação e um futuro atalho chamam o mesmo comando.
 5. **Tudo offline.** Nenhuma chamada de rede no runtime; nenhuma
    telemetria; nenhum download em build sem avisar.
@@ -70,7 +70,7 @@ Tipos principais:
 Funções: `gerarRelatorioEcad`, `gerarRelatorioCsv`,
 `gerarComprovanteCsv`, `calcularHash`, `listarGravacoes`,
 `iniciarGravacao`, `pararGravacao`, mais `descarregarTexto` (utilitário
-local, sem Tauri, para guardar `.exp`/`.csv` no disco).
+local, sem Tauri, para guardar `.csv` no disco).
 
 ### 2.2 Componentes
 
@@ -79,7 +79,7 @@ local, sem Tauri, para guardar `.exp`/`.csv` no disco).
 | `App.tsx` | 3 abas (Gravação / Linha do tempo / Relatórios) + rodapé com o aviso "a gravação é prova" | Aba ativa |
 | `PainelGravacao.tsx` | Controlos do guia §6.2 + estado gravando/parado + tempo decorrido | Local (React): fonte, formato, bitrate, corte, pasta, retenção, segundos, ficheiro atual |
 | `LinhaDoTempo.tsx` | Linha do tempo por hora + tabela do log + salto para o segundo | Local: item selecionado, segundo atual |
-| `Relatorios.tsx` | Botões ECAD `.exp`/CSV, comprovante CSV, cálculo de hash | Local: resultados, erros, último `.exp`/CSV gerado |
+| `Relatorios.tsx` | Botões de relatório de auditoria (CSV), comprovante CSV, cálculo de hash | Local: resultados, erros, último CSV gerado |
 
 O estado da **sessão de gravação** (a sério) vive no backend
 (`EstadoApp`, ver §3.3). O estado do **tempo decorrido** vive no
@@ -128,7 +128,7 @@ comercial, vinheta e hora certa têm cores próprias na linha do tempo.
 
 | Comando | Argumentos | Devolve | Delegação |
 |---|---|---|---|
-| `gerar_relatorio_ecad` | `entradas: Vec<EcadRecord>` | `Result<String, String>` (conteúdo `.exp`) | `validate_ecad_record` + `to_exp_line` (radio-core) por registo; falha num registo → relatório não emitido |
+| `gerar_relatorio_ecad` | `entradas: Vec<EcadRecord>` | `Result<String, String>` (conteúdo `.exp`) | `validate_ecad_record` + `to_exp_line` (radio-core) por registo; falha num registo → relatório não emitido — **em pausa, não é oferecido na UI (decisão da emissora, 08/12/2026; ver `docs/RELATORIOS.md` §2.4)** |
 | `gerar_relatorio_csv` | `entradas: Vec<EcadRecord>` | `Result<String, String>` (CSV) | Gerado localmente em Rust puro (RFC 4180) |
 | `gerar_comprovante_csv` | `linhas: Vec<LinhaComprovante>` | `Result<String, String>` (CSV) | Gerado localmente em Rust puro |
 | `calcular_hash` | `caminho: String` | `Result<(String, String), String>` = `(sha256, md5)` | `radio_core::track::hash_file` |
@@ -213,7 +213,7 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 | Comandos Tauri finos, lógica no core | O mesmo core serve aos 3 módulos; UI substituível (guia §3.2) | Lógica no frontend ou nos comandos |
 | MP3 por defeito na gravação | Compatibilidade — é o que outros sistemas de automação e as emissoras já usam (guia §6.2) | Opus (melhor compressão, menos compatível com ferramentas antigas) |
 | SHA-256 como hash de auditoria; MD5 só compat | Colisões de MD5 conhecidas; SHA-256 é o padrão atual (guia §6.3) | Só MD5 (herdado de sistemas antigos) |
-| Relatório nasce do log, não da grade | A grade é o plano; o log é o que foi ao ar (guia §6.3) | Gerar ECAD a partir da grade (errado quando algo falha) |
+| Relatório nasce do log, não da grade | A grade é o plano; o log é o que foi ao ar (guia §6.3) | Gerar o relatório a partir da grade (errado quando algo falha) |
 | Sem edição da gravação no módulo | A gravação é prova (guia §6.5) | Editor de áudio embutido |
 | Nomes de ficheiro em UTC (scaffold) | Sem dependência de crate de datas; **TODO**: hora local da emissora | Adicionar `chrono` já (adiado para o v1, para confirmar o relógio do core) |
 | CSV gerado em Rust puro no lib.rs | Não precisa do core; RFC 4180 é trivial | Passar CSV pelo core (ainda não existe essa função no contrato) |
@@ -243,8 +243,8 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
    ficar estável; ajustar `lib.rs` + `api.ts` se divergirem.
 3. **Ler o log real** (`PlayLog`): Linha do Tempo e Relatórios passam
    a ler o log do dia em vez de `fixtures/log-exemplo.csv`.
-4. **Confirmar o layout `.exp` com o ECAD** (ou com um `.exp` real) —
-   ver `docs/RELATORIOS.md` §2.
+4. **Exportação `.exp` em pausa** (decisão da emissora, 08/12/2026) —
+   ver `docs/RELATORIOS.md` §2.4.
 5. **Comprovante em PDF** (biblioteca + layout).
 6. **Reprodutor com seek** na Linha do Tempo (abrir o ficheiro e
    saltar para o segundo).
