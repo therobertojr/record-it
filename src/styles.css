@@ -1,0 +1,435 @@
+/* Record It! — tema escuro de estúdio (modo dark por defeito).
+   Cores só com variáveis CSS, para o painel ficar legível com a luz
+   baixa do estúdio. Nada de cores claras fixas no fundo. */
+
+:root {
+  color-scheme: dark;
+  --fundo: #101216;
+  --painel: #181b21;
+  --painel-2: #1f232b;
+  --borda: #2c313c;
+  --texto: #e8eaf0;
+  --texto-fraco: #9aa3b2;
+  --destaque: #e5484d; /* vermelho "no ar" / REC */
+  --destaque-2: #f5a524; /* âmbar de aviso */
+  --ok: #46a758;
+  --musica: #3e9bff;
+  --comercial: #f5a524;
+  --vinheta: #8e7bff;
+  --hora-certa: #46a758;
+  --botao: #262b35;
+  --botao-texto: #e8eaf0;
+  --raio: 10px;
+  --fonte: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fonte-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--fonte);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+a {
+  color: var(--musica);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5rem;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 1.4rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+p {
+  margin: 0.35rem 0;
+}
+
+small,
+.muted {
+  color: var(--texto-fraco);
+}
+
+code,
+.mono {
+  font-family: var(--fonte-mono);
+  font-size: 0.9em;
+}
+
+.app {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 18px 40px;
+}
+
+.cabecalho {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--borda);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.cabecalho .selo-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--texto);
+  background: var(--painel-2);
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.cabecalho .selo-rec .bolinha {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--destaque);
+}
+
+.cabecalho .selo-rec .bolinha.piscando {
+  animation: piscar 1.2s infinite;
+}
+
+@keyframes piscar {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.abas {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.abas button {
+  background: var(--painel);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 9px 16px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.abas button.ativa {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: #fff;
+  font-weight: 700;
+}
+
+.abas button:hover {
+  border-color: var(--texto-fraco);
+}
+
+.painel {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.painel h2 {
+  margin-bottom: 4px;
+}
+
+.grade-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.campo label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+  margin-bottom: 4px;
+}
+
+.campo select,
+.campo input {
+  width: 100%;
+  background: var(--painel-2);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 0.95rem;
+}
+
+.campo select:focus,
+.campo input:focus {
+  outline: 2px solid var(--musica);
+  outline-offset: 1px;
+}
+
+.linha-botoes {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 12px 0;
+}
+
+button {
+  font-family: var(--fonte);
+}
+
+.botao {
+  background: var(--botao);
+  color: var(--botao-texto);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.botao:hover {
+  border-color: var(--texto-fraco);
+}
+
+.botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.botao-rec {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: #fff;
+  font-weight: 700;
+}
+
+.botao-parar {
+  background: var(--painel-2);
+  border-color: var(--destaque);
+  color: #fff;
+  font-weight: 700;
+}
+
+.botao-primario {
+  background: var(--musica);
+  border-color: var(--musica);
+  color: #fff;
+  font-weight: 700;
+}
+
+.tempo-decorrido {
+  font-family: var(--fonte-mono);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.tempo-decorrido .etiqueta {
+  font-size: 0.8rem;
+  font-family: var(--fonte);
+  font-weight: 400;
+  color: var(--texto-fraco);
+  display: block;
+  letter-spacing: normal;
+}
+
+.estado {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.estado.gravando {
+  background: var(--destaque);
+  color: #fff;
+}
+
+.estado.parado {
+  background: var(--painel-2);
+  color: var(--texto-fraco);
+  border: 1px solid var(--borda);
+}
+
+.aviso {
+  background: #2a2113;
+  border: 1px solid var(--destaque-2);
+  color: #ffd9a0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  font-size: 0.92rem;
+}
+
+.resultado {
+  background: var(--painel-2);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--fonte-mono);
+  font-size: 0.85rem;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.resultado.ok {
+  border-color: var(--ok);
+}
+
+.resultado.erro {
+  border-color: var(--destaque);
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.tabela th,
+.tabela td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--borda);
+  vertical-align: top;
+}
+
+.tabela th {
+  color: var(--texto-fraco);
+  font-weight: 600;
+}
+
+.tabela tr.clicavel {
+  cursor: pointer;
+}
+
+.tabela tr.clicavel:hover td,
+.tabela tr.selecionada td {
+  background: var(--painel-2);
+}
+
+.tabela tr.selecionada td {
+  outline: 1px solid var(--musica);
+  outline-offset: -1px;
+}
+
+.etiqueta-tipo {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.etiqueta-tipo.musica {
+  background: var(--musica);
+}
+
+.etiqueta-tipo.comercial {
+  background: var(--comercial);
+  color: #241a00;
+}
+
+.etiqueta-tipo.vinheta {
+  background: var(--vinheta);
+}
+
+.etiqueta-tipo.hora-certa {
+  background: var(--hora-certa);
+}
+
+.linha-tempo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.hora-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--borda);
+}
+
+.hora-linha .hora {
+  font-family: var(--fonte-mono);
+  width: 44px;
+  color: var(--texto-fraco);
+  flex-shrink: 0;
+}
+
+.hora-linha .barra {
+  flex: 1;
+  height: 10px;
+  background: var(--painel-2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.hora-linha .barra .preenchimento {
+  height: 100%;
+  background: var(--musica);
+}
+
+.hora-linha .contador {
+  width: 90px;
+  text-align: right;
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+  flex-shrink: 0;
+}
+
+.rodape {
+  margin-top: 24px;
+  border-top: 1px solid var(--borda);
+  padding-top: 12px;
+  font-size: 0.85rem;
+}
