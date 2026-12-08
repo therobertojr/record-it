@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icone from "./Icone";
 import {
+  compactarBaseDados,
   dispositivosEntrada,
+  estimativaTamanho,
+  infoDiretorio,
   iniciarGravacao,
+  limparGravacoesAntigas,
   pararGravacao,
   type ConfigGravacao,
 } from "../lib/api";
@@ -11,7 +15,22 @@ type Fonte = "loopback" | "entrada";
 type Formato = "wav" | "mp3" | "aac" | "opus";
 
 const BITRATES = [32, 64, 96, 128, 192, 320];
-const CORTES_MINUTOS = [15, 30, 60, 120, 240];
+const CORTES_MINUTOS = [1, 5, 15, 30, 60, 120, 240, 480, 720, 1440];
+
+function rotuloCorte(corte: number): string {
+  if (corte < 60) return `${corte} min`;
+  if (corte % 60 === 0) return `${corte / 60} h`;
+  return `${Math.floor(corte / 60)} h ${corte % 60} min`;
+}
+
+/** Estimativa local (mesmo cálculo do backend): bitrate × 3600 / 8. */
+function estimativaLocal(bitrate: number): string {
+  const mbHora = (bitrate * 1000 * 3600) / 8 / 1_000_000;
+  const gbDia = (mbHora * 24) / 1000;
+  const mbHoraFmt = mbHora.toFixed(1).replace(".", ",");
+  const gbDiaFmt = gbDia.toFixed(2).replace(".", ",");
+  return `${mbHoraFmt} MB/hora · ${gbDiaFmt} GB/dia`;
+}
 
 function formatarTempo(totalSegundos: number): string {
   const h = Math.floor(totalSegundos / 3600);
@@ -56,6 +75,8 @@ export default function PainelGravacao() {
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aProcessar, setAProcessar] = useState(false);
+  const [infoPasta, setInfoPasta] = useState<string | null>(null);
+  const [infoEstimativa, setInfoEstimativa] = useState<string | null>(null);
 
   const timerRef = useRef<number | null>(null);
 
@@ -64,6 +85,24 @@ export default function PainelGravacao() {
       .then((lista) => setDispositivos(lista))
       .catch(() => setDispositivos([]));
   }, []);
+
+  // Estimativa de tamanho do backend (confirma o cálculo local).
+  useEffect(() => {
+    estimativaTamanho(bitrate)
+      .then((t) => setInfoEstimativa(t))
+      .catch(() => setInfoEstimativa(null));
+  }, [bitrate]);
+
+  // Informação do diretório (espaço livre + consumo estimado).
+  useEffect(() => {
+    if (pasta.trim() === "") return;
+    const timer = window.setTimeout(() => {
+      infoDiretorio(pasta, bitrate)
+        .then((t) => setInfoPasta(t))
+        .catch((e) => setInfoPasta(`Não foi possível verificar a pasta: ${String(e)}`));
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [pasta, bitrate]);
 
   useEffect(() => {
     if (!gravando) return;
@@ -120,6 +159,41 @@ export default function PainelGravacao() {
       setMensagem(resposta);
     } catch (e) {
       setErro(`Não foi possível parar a gravação: ${String(e)}`);
+    } finally {
+      setAProcessar(false);
+    }
+  }
+
+  async function aoLimparAntigas() {
+    if (
+      !window.confirm(
+        `Apagar as gravações com mais de ${retencao} dia(s) na pasta "${pasta}"? ` +
+          `Esta ação apaga ficheiros inteiros e não pode ser desfeita. ` +
+          `O segmento em gravação (se houver) nunca é apagado.`,
+      )
+    ) {
+      return;
+    }
+    setErro(null);
+    setAProcessar(true);
+    try {
+      const resposta = await limparGravacoesAntigas(pasta, retencao, null);
+      setMensagem(resposta);
+    } catch (e) {
+      setErro(`Não foi possível limpar as gravações antigas: ${String(e)}`);
+    } finally {
+      setAProcessar(false);
+    }
+  }
+
+  async function aoCompactar() {
+    setErro(null);
+    setAProcessar(true);
+    try {
+      const resposta = await compactarBaseDados(pasta);
+      setMensagem(resposta);
+    } catch (e) {
+      setErro(`Não foi possível compactar a base de dados: ${String(e)}`);
     } finally {
       setAProcessar(false);
     }
@@ -220,17 +294,22 @@ export default function PainelGravacao() {
           >
             {BITRATES.map((b) => (
               <option key={b} value={b}>
-                {b} kbps
+                {b} kbps{[64, 128, 320].includes(b) ? " — recomendado" : ""}
               </option>
             ))}
           </select>
+          <small>
+            <strong>
+              Quanto maior a qualidade, maiores os ficheiros.
+            </strong>{" "}
+            A {bitrate} kbps, o ficheiro de entrega ocupa cerca de{" "}
+            {estimativaLocal(bitrate)}. O ficheiro de prova WAV é maior
+            (cerca de 635,1 MB/hora). {infoEstimativa ?? ""}
+          </small>
         </div>
 
         <div className="campo">
-          <label htmlFor="corte">
-            Corte (split) — a cada{" "}
-            {corte >= 60 ? `${corte / 60} h` : `${corte} min`}
-          </label>
+          <label htmlFor="corte">Corte (split) — a cada {rotuloCorte(corte)}</label>
           <input
             id="corte"
             type="range"
@@ -240,11 +319,13 @@ export default function PainelGravacao() {
             step={1}
             value={CORTES_MINUTOS.indexOf(corte)}
             disabled={gravando}
-            aria-valuetext={`a cada ${corte >= 60 ? `${corte / 60} h` : `${corte} min`}`}
+            aria-valuetext={`a cada ${rotuloCorte(corte)}`}
             onChange={(e) => setCorte(CORTES_MINUTOS[Number(e.target.value)])}
           />
+          <small>{CORTES_MINUTOS.map((c) => rotuloCorte(c)).join(" · ")}</small>
           <small>
-            {CORTES_MINUTOS.map((c) => (c >= 60 ? `${c / 60} h` : `${c} min`)).join(" · ")}
+            Cada corte fecha o segmento com SHA-256 e abre o seguinte sem
+            perder áudio.
           </small>
         </div>
 
@@ -257,6 +338,7 @@ export default function PainelGravacao() {
             disabled={gravando}
             onChange={(e) => setPasta(e.target.value)}
           />
+          {infoPasta && <small>{infoPasta}</small>}
         </div>
 
         <div className="campo">
@@ -270,6 +352,12 @@ export default function PainelGravacao() {
             disabled={gravando}
             onChange={(e) => setRetencao(Number(e.target.value))}
           />
+          <small>
+            A limpeza automática corre ao iniciar a gravação e apaga os
+            ficheiros mais antigos que este período (nunca o segmento em
+            gravação). A limpeza apaga ficheiros inteiros — nunca edita
+            uma gravação.
+          </small>
         </div>
       </div>
 
@@ -307,6 +395,24 @@ export default function PainelGravacao() {
             Parar gravação
           </button>
         )}
+        <button
+          type="button"
+          className="botao"
+          disabled={aProcessar}
+          onClick={aoLimparAntigas}
+          title="Apaga os ficheiros de gravação mais antigos que a retenção definida (nunca o segmento em gravação)"
+        >
+          Limpar gravações antigas agora
+        </button>
+        <button
+          type="button"
+          className="botao"
+          disabled={aProcessar}
+          onClick={aoCompactar}
+          title="Compacta a base de índice das gravações (radio.db) com VACUUM + ANALYZE"
+        >
+          Compactar base de dados
+        </button>
       </div>
 
       <div className="aviso">
