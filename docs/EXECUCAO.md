@@ -1,0 +1,269 @@
+# Execução — Record It!
+
+> Como rodar em desenvolvimento e em produção, como gerar o
+> instalador, o primeiro uso passo a passo e a solução de problemas
+> comuns. Pré-requisitos: `docs/INSTALACAO.md`.
+
+---
+
+## 1. Rodar em desenvolvimento
+
+```bash
+cd ~/workspace/radio-automacao/repos/record-it
+npm run dev
+```
+
+O `npm run dev` corre `tauri dev`: compila o backend Rust, arranca o
+Vite na porta **1420** e abre a janela do Record It! com
+*hot-reload* — cada alteração no `src/` (React) ou no `src-tauri/src/`
+(Rust) recarrega a aplicação. Para mexer só no frontend sem o Tauri
+(útil para ajustar CSS/layout):
+
+```bash
+npm run dev:web     # só o Vite, em http://localhost:1420
+```
+
+> Atenção: no modo `dev:web` (só navegador) os botões que chamam
+> comandos Tauri (`invoke`) falham — não há backend Tauri a responder.
+> É normal: os comandos só existem dentro da janela Tauri (`npm run dev`).
+
+Outros comandos:
+
+| Comando | O que faz |
+|---|---|
+| `npm run build` | `tsc` (verificação de tipos) + `vite build` (frontend para `dist/`) |
+| `npm run preview` | Serve o `dist/` construído, para conferir o build |
+| `npm run tauri` | Atalho para o CLI do Tauri (`npx tauri …`) |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | Testes Rust dos comandos Tauri |
+
+---
+
+## 2. Rodar em produção (aplicação instalada)
+
+Depois de gerar o instalador (§3) e instalá-lo, o Record It! abre
+como qualquer aplicação: no Windows, pelo menu Iniciar ("Record It!");
+no Linux, pelo lançador de aplicações ou pelo comando `record-it`
+(se instalado via `.deb`) / correndo o `.AppImage`.
+
+A aplicação é **offline**: não precisa de internet para gravar nem
+para gerar relatórios. Os ficheiros ficam no disco local:
+
+- Gravações: `<pasta configurada>/Gravacoes/YYYY-MM-DD/` (por defeito,
+  a pasta é `Gravacoes`, relativa à pasta de trabalho da emissora).
+- Relatórios gerados: descarregados pelo operador para onde ele
+  escolher (o botão "Descarregar" guarda o `.exp`/`.csv`).
+
+---
+
+## 3. Gerar o instalador
+
+```bash
+cd ~/workspace/radio-automacao/repos/record-it
+npm run build
+npm run tauri build
+```
+
+O `tauri build` compila em modo release e empacota:
+
+| SO | Instalador gerado | Onde fica |
+|---|---|---|
+| Windows | `.msi` (e `.exe` NSIS, se configurado) | `src-tauri/target/release/bundle/msi/` |
+| Linux | `.deb` e `.AppImage` | `src-tauri/target/release/bundle/deb/` e `.../appimage/` |
+
+O `tauri.conf.json` já define `bundle.targets: ["msi", "deb",
+"appimage"]` e o identificador `com.therobertojr.recordit`.
+
+> **Ícones:** o bundle precisa dos ícones em `src-tauri/icons/`
+> (`icon.png`, `128x128.png`, `32x32.png`, `icon.ico`) — já incluídos
+> neste scaffold (círculo REC vermelho sobre fundo escuro). Para
+> trocar o ícone, gere os ficheiros com
+> `npm run tauri icon caminho/para/logo.png` (o CLI gera todos os
+> tamanhos) e volte a correr o build.
+
+---
+
+## 4. Primeiro uso — configurar, gravar, gerar relatório
+
+### 4.1 Configurar qualidade, corte, pasta e retenção
+
+1. Abra o Record It! e fique na aba **Gravação**.
+2. Escolha a **fonte**:
+   - **Mix interno** (recomendado): grava o que o motor do Play It!
+     tocou — determinístico, igual no Windows e no Linux (guia §6.1).
+   - **Loopback do sistema**: grava o que saiu para a placa de som
+     (WASAPI no Windows, monitor PipeWire/PulseAudio no Linux) — é a
+     fonte de prova, complementar.
+   - **Ambas**: grava as duas e marca qual é qual.
+3. Escolha o **formato** (MP3 por defeito — é o que o Logger 2.0 e as
+   emissoras já usam) e o **bitrate** (32 a 320 kbps; 128 kbps é um bom
+   ponto de partida para voz/música em censura).
+4. Escolha o **corte**: a cada 15 min, 30 min, 1 h, 2 h ou 4 h. O
+   ficheiro novo começa sem perder áudio na transição. Para auditoria
+   diária, 1 h é o valor habitual.
+5. Confirme a **pasta base** (`Gravacoes`) e a **retenção** (90 dias por
+   defeito — as gravações mais antigas são apagadas automaticamente,
+   com aviso; ver §4.4).
+
+> **Estado atual (scaffold):** os controlos acima já guardam a
+> configuração e o botão "Iniciar gravação" regista a sessão — mas a
+> **captura real de áudio ainda não existe** (Prompt 5). O botão
+> devolve uma mensagem explícita a dizer isso. Não confunda o
+> esqueleto com uma gravação real: até a captura existir, nenhum áudio
+> é gravado.
+
+### 4.2 Iniciar e parar a gravação
+
+1. Com a configuração pronta, clique em **"● Iniciar gravação"**.
+2. O estado muda para **GRAVANDO** e o tempo decorrido começa a
+   contar. O nome do ficheiro atual aparece por baixo
+   (`Gravacoes/2026-12-08/2026-12-08_06-00-00_mix.mp3`).
+3. Para parar, clique em **"■ Parar gravação"**. O resumo da sessão
+   aparece no painel — e, quando a captura existir, o ficheiro é
+   fechado e o seu SHA-256 é registado no índice de gravações.
+
+Enquanto grava, **não é possível mudar a configuração** (os campos
+ficam desativados) — para mudar o formato ou o corte, pare primeiro,
+mude e volte a iniciar.
+
+### 4.3 Gerar o relatório ECAD
+
+1. Vá à aba **Relatórios**.
+2. Clique em **"Gerar relatório ECAD (.exp)"**. O backend valida cada
+   registo com `validate_ecad_record` e gera cada linha com
+   `to_exp_line` (radio-core). O conteúdo gerado aparece no painel.
+3. Clique em **"Descarregar .exp"** para guardar o ficheiro (ex.:
+   `ecad-2026-12-08.exp`) e enviá-lo ao ECAD.
+4. Para conferir na planilha antes de enviar, clique em **"Gerar CSV
+   (conferência)"** e descarregue o `.csv`.
+
+Se a validação falhar (registo incompleto ou layout inválido), o
+relatório **não é emitido** e o erro aparece no painel, indicando o
+registo e o motivo — corrija o cadastro e volte a gerar.
+
+> **Aviso ECAD:** o layout `.exp` real ainda precisa de ser confirmado
+> com o ECAD (ou com um `.exp` real da emissora). Ver
+> `docs/RELATORIOS.md` §2.
+
+### 4.4 Gerar o comprovante de anunciante
+
+1. Na aba **Relatórios**, secção "Veiculação de spots", clique em
+   **"Gerar comprovante (CSV)"**.
+2. O CSV traz, por veiculação: cliente, spot (código + título),
+   data/hora, duração, ficheiro de gravação, timestamp dentro do
+   ficheiro e SHA-256 da gravação.
+3. Clique em **"Descarregar comprovante .csv"** e envie ao anunciante
+   junto com o ficheiro de gravação — ele pode verificar o ficheiro
+   com o SHA-256 incluído.
+
+O comprovante em **PDF** ainda está por fazer (o CSV já tem o conteúdo
+completo) — ver `docs/RELATORIOS.md` §3.
+
+### 4.5 Consultar a linha do tempo
+
+1. Vá à aba **Linha do tempo**.
+2. O gráfico mostra os itens do log por hora (0h–23h). As horas sem
+   registo aparecem como "sem registo".
+3. Clique num item da tabela do log para saltar para o segundo exato
+   dentro do ficheiro de gravação. O salto fica registado no painel
+   (ficheiro + `HH:MM:SS` + segundo do dia).
+
+> **Estado atual (scaffold):** os dados são os de exemplo
+> (`fixtures/log-exemplo.csv`). No v1, a tabela lê o log de execução
+> do Play It! e o clique abre o reprodutor com seek para esse segundo
+> (reprodutor ainda por implementar — Prompt 5).
+
+### 4.6 Retenção e disco cheio
+
+- **Retenção:** as gravações mais antigas do que N dias (configurado
+  no painel) são apagadas automaticamente, com aviso ao operador.
+- **Disco cheio:** a regra é **alertar e parar a gravação nova, nunca
+  apagar prova sem confirmação do administrador** (guia §6.2). Se o
+  disco encher, pare a gravação, liberte espaço (ou mova as gravações
+  antigas para arquivo externo) e volte a iniciar.
+- **Backup:** copie a pasta `Gravacoes/` (e o `radio.db`) para outro
+  disco com regularidade. A gravação é prova — sem backup, não há
+  prova depois de uma falha de disco.
+
+---
+
+## 5. Testar sem ir ao ar
+
+Para testar os relatórios sem uma emissora no ar:
+
+1. **Relatórios:** use os dados de exemplo — os botões da aba
+   Relatórios já geram `.exp`/CSV a partir de
+   `fixtures/log-exemplo.csv` (os mesmos dados que a UI mostra).
+2. **Hash:** na aba Relatórios, secção "Auditoria de ficheiro", ponha
+   o caminho de qualquer ficheiro e clique em "Calcular SHA-256 +
+   MD5". Compare com `sha256sum ficheiro` (Linux) ou
+   `Get-FileHash ficheiro -Algorithm SHA256` (PowerShell).
+3. **Áudio de teste:** gere um tom de teste com o FFmpeg (sem precisar
+   de placa de som):
+   ```bash
+   ffmpeg -f lavfi -i "sine=frequency=440:duration=60" -b:a 128k teste-60s.mp3
+   ```
+   Use-o para testar a listagem de gravações e o cálculo de hash.
+4. **Testes automatizados:** `cargo test --manifest-path src-tauri/Cargo.toml`
+   (Rust) e `npm run build` (verificação de tipos + build do frontend).
+
+---
+
+## 6. Solução de problemas comuns
+
+### 6.1 `npm run dev` falha com erro de WebKitGTK / `webkit2gtk` (Linux)
+
+Faltam as dependências de sistema do Tauri. Instale (ver
+`docs/INSTALACAO.md` §3.2):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
+```
+
+### 6.2 `cargo` não é encontrado
+
+O Rust não está no `PATH` desta sessão do terminal. Feche e reabra o
+terminal, ou corra `source "$HOME/.cargo/env"` (Linux) — ver
+`docs/INSTALACAO.md` §2.3/§3.3.
+
+### 6.3 `npm ci` falha / `node --version` mostra uma versão antiga
+
+O Node tem de ser **20+**. No Linux, instale pelo NodeSource (ver
+`docs/INSTALACAO.md` §3.1). No Windows, instale o LTS em
+<https://nodejs.org> e reabra o terminal.
+
+### 6.4 Os botões de relatório dão erro no navegador (`npm run dev:web`)
+
+Normal: no modo só-Vite não há backend Tauri. Use `npm run dev`
+(janela Tauri) para os comandos funcionarem.
+
+### 6.5 "Já existe uma gravação em curso"
+
+O `iniciar_gravacao` recusa iniciar uma segunda sessão enquanto a
+primeira não for parada. Clique em "■ Parar gravação" e volte a
+iniciar. Se a aplicação fechou com uma sessão por parar, reinicie a
+aplicação — a sessão vive só em memória e não sobrevive ao fecho.
+
+### 6.6 "Não foi possível calcular o hash"
+
+O caminho não existe ou a aplicação não tem permissão de leitura.
+Confirme o caminho (a pasta `Gravacoes/` é relativa à pasta de
+trabalho da emissora) e as permissões do ficheiro.
+
+### 6.7 O relatório ECAD falha na validação
+
+O erro indica o registo e o motivo. Causas habituais: título ou
+artista vazio no cadastro, duração em falta, ou código sem
+correspondência no acervo. Corrija o cadastro (ID3 + hash) no Play
+It! / Make It! e volte a gerar. Se o erro for de **layout** (o formato
+`.exp` esperado mudou), o layout tem de ser confirmado com o ECAD —
+ver `docs/RELATORIOS.md` §2. Nunca edite o `.exp` à mão para "fazer
+passar": corrija a fonte (o cadastro / o core).
+
+### 6.8 A gravação não aparece na Linha do tempo
+
+No scaffold, a Linha do tempo mostra os dados de exemplo, não as
+gravações do disco. Para ver os ficheiros que existem, use o comando
+`listar_gravacoes` (a UI de listagem de ficheiros é trabalho do v1).
+Confirme que os ficheiros estão em `Gravacoes/YYYY-MM-DD/` com o nome
+`YYYY-MM-DD_HH-MM-SS_fonte.mp3`.
