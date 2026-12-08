@@ -125,8 +125,9 @@ export default function LinhaDoTempo() {
       <h2>Linha do tempo — 08/12/2026</h2>
       <p className="muted">
         Navegue na gravação por hora. Clique num item do log para saltar
-        para o segundo exato dentro do ficheiro de gravação (igual ao
-        Logger 2.0 do Playlist Digital, guia §6.4).
+        para o segundo exato dentro do ficheiro de gravação (como o
+        gravador de linha do tempo de outro sistema de automação,
+        guia §6.4).
       </p>
 
       <div className="linha-tempo" aria-label="Itens por hora">
