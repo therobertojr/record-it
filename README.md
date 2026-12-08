@@ -24,10 +24,9 @@ rádio. Ele faz duas coisas, e só duas:
      PDF em fase posterior — ver `docs/RELATORIOS.md`);
    - **Log do dia / auditoria** em CSV e na linha do tempo interativa.
 
-O equivalente dele nos sistemas de referência: o **Logger 2.0** do
-Playlist Digital (grava 24h, linha do tempo, comprovantes e ECAD), o
-**Gravador de Censura** do Sysrad e o gerador de `.exp` com validação de
-layout do **Áudio Master**.
+Outros sistemas de automação oferecem funções equivalentes — gravação
+contínua de 24 h, linha do tempo, comprovantes e ECAD, e gerador de
+`.exp` com validação de layout.
 
 ### 1.1 Para que serve, na prática
 
@@ -178,13 +177,19 @@ record-it/
   src/
     main.tsx                 ← entrada React
     App.tsx                  ← 3 abas: Gravação | Linha do tempo | Relatórios
-    styles.css               ← tema escuro de estúdio
+    styles.css               ← tema claro por omissão (Material Design 3),
+                               personalizável; ver docs/TEMA.md
     lib/
       api.ts                 ← invoke() aos comandos Tauri + tipos do contrato
+      tema.ts                ← papéis Material (Claro/Escuro/Estúdio/
+                               Alto contraste/Personalizado) + persistência
+                               em localStorage (migra o formato anterior)
     components/
       PainelGravacao.tsx     ← fonte, formato, bitrate, corte, retenção, REC
       LinhaDoTempo.tsx       ← linha do tempo por hora + salto para o segundo
       Relatorios.tsx         ← ECAD .exp/CSV, comprovante, SHA-256+MD5
+      SeletorTema.tsx        ← seletor de tema + editor de papéis Material
+      Icone.tsx              ← ícones estilo Material Symbols/Icons (SVG)
   src-tauri/
     Cargo.toml               ← tauri 2, serde, radio-core (git)
     tauri.conf.json          ← identifier com.therobertojr.recordit; .msi + .deb/.AppImage
@@ -204,6 +209,8 @@ record-it/
     EXECUCAO.md              ← dev, produção, instalador, primeiro uso, problemas
     ARQUITETURA.md           ← camadas, comandos, estado, decisões
     RELATORIOS.md            ← ECAD .exp, comprovante, CSV, hashes, limites
+    TEMA.md                  ← Material Design 3: papéis de cor, temas,
+                               tipografia, formas, componentes, ícones
   .github/
     workflows/
       ci.yml                 ← ubuntu-latest + windows-latest
@@ -238,9 +245,17 @@ já existe.
 
 **O que já funciona:**
 
-- UI completa (3 abas) em modo dark, com os controlos do guia §6.2
+- UI completa (3 abas) em tema claro por omissão (personalizável no
+  cabeçalho: Claro, Escuro, Estúdio, Alto contraste ou papéis
+  Material próprios, guardados em `localStorage` — ver
+  `src/lib/tema.ts` e `docs/TEMA.md`), com os controlos do guia §6.2
   (fonte, formato, bitrate 32–320 kbps, corte 15 min–4 h, pasta,
-  retenção) e tempo decorrido a contar.
+  retenção) e tempo decorrido a contar. O visual segue o Material
+  Design 3 (papéis de cor, escala tipográfica, formas, componentes —
+  botões filled/tonal/outlined/text, chips tonais, cartões com
+  elevação suave, interruptor, deslizador, abas) sobre a lógica de
+  playout do estudo visual (§3): superfícies claras, divisores de
+  1 px, densidade compacta, sem gradientes nem "cara de IA".
 - Linha do tempo por hora com os itens do log de exemplo; clicar num
   item regista o salto para o segundo exato.
 - Relatórios ECAD (`.exp` via `radio-core` + CSV) e comprovante de
