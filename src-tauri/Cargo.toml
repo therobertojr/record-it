@@ -18,18 +18,17 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+cpal = "0.15"
 # radio-core: crate pura de rádio (scheduler, playout, parser .txt, logger,
 # recorder, indexer ID3+hash, exportador ECAD). É o único sítio onde vive
 # lógica de rádio — os comandos Tauri deste ficheiro são finos e delegam
 # nele (guia §3.2).
 #
-# O radio-core está a ser construído em paralelo em
-# ~/workspace/radio-automacao/repos/radio-core/ e publicado em
-# https://github.com/therobertojr/radio-core (branch main).
-# Quando os 4 repositórios estiverem lado a lado em
-# ~/workspace/radio-automacao/repos/, pode usar-se a dependência local:
-#   radio-core = { path = "../radio-core" }
-# (ver README.md, secção "Dependência do radio-core").
+# Dependência local por path (os 4 repositórios lado a lado em
+# ~/workspace/radio-automacao/repos/): o git do GitHub é privado e
+# o token do conector não tem acesso sem autenticação (401), por
+# isso o build local usa o path. No CI do GitHub, os 4 repos são
+# colocados lado a lado antes do build (ver .github/workflows/ci.yml).
 radio-core = { git = "https://github.com/therobertojr/radio-core", branch = "main" }
 
 [profile.release]
