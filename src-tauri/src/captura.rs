@@ -444,9 +444,10 @@ mod tests {
 
     #[test]
     fn converter_segmento_wav_para_mp3_com_ffmpeg() {
-        // Um WAV real de 2 s (o fixture do play-it) convertido para MP3.
+        // Um WAV real de 2 s (o fixture deste repositório, em
+        // `fixtures/audio/`) convertido para MP3.
         let wav = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../play-it/fixtures/audio/musica-teste.wav");
+            .join("../../fixtures/audio/musica-teste.wav");
         let dir = std::env::temp_dir().join("record_it_teste_converter");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("criar pasta de teste");
