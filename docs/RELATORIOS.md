@@ -23,62 +23,72 @@ No scaffold, os botões usam os dados de exemplo de
 
 ---
 
-## 2. Relatório ECAD — execução musical (`.exp` + `.csv`)
+## 2. Relatório de auditoria — agregado por ficheiro (CSV)
 
-### 2.1 Conteúdo
+É o relatório de auditoria da emissora: uma linha por ficheiro
+(música, spot, vinheta, …) que foi ao ar no período do log, com o
+nome do ficheiro, os identificadores ID3 guardados no cadastro, o
+código, o número de veiculações e os horários de cada uma.
 
-| Campo | Origem |
+### 2.1 Colunas
+
+| Coluna | Origem |
 |---|---|
-| Data/hora da execução | Log de execução (`play_log.started_at`) |
-| Título | Cadastro (ID3 guardada no cadastro) |
-| Artista | Cadastro (ID3 guardada no cadastro) |
-| Duração | Cadastro / log (`ended_at - started_at`) |
-| Álbum | Cadastro (ID3) |
-| Género | Cadastro (ID3) |
-| Código do item | Cadastro (código numérico do acervo) |
-| SHA-256 do ficheiro | Cadastro (hash calculado no registo) |
+| `ficheiro` | Nome do ficheiro (cadastro; vazio quando o item não está cadastrado) |
+| `titulo` | Cadastro (ID3 guardada no cadastro); sem cadastro, o título do log |
+| `artista` | Cadastro (ID3 guardada no cadastro); sem cadastro, o artista do log |
+| `codigo` | Código do item no mapa/cadastro |
+| `veiculacoes` | Número de veiculações no período (só as que foram mesmo ao ar) |
+| `primeira_veiculacao` | Data/hora da primeira veiculação (ISO 8601, `started_at` do log) |
+| `ultima_veiculacao` | Data/hora da última veiculação |
+| `horarios` | Datas/horas de todas as veiculações, separadas por `;` |
 
-### 2.2 Formatos
+### 2.2 Exemplo
 
-- **`.exp`** — o ficheiro a enviar ao ECAD. Gerado no backend pelo
-  `radio-core`: cada registo é validado com `validate_ecad_record` e
-  cada linha é gerada com `to_exp_line`. Se **qualquer** registo falhar
-  na validação, o relatório **não é emitido** — o erro indica o
-  registo e o motivo.
-- **`.csv`** — o mesmo conteúdo, para conferência na planilha antes de
-  enviar. Gerado localmente em Rust puro (RFC 4180). Nunca é o ficheiro
-  a enviar ao ECAD — é só conferência.
+```csv
+ficheiro,titulo,artista,codigo,veiculacoes,primeira_veiculacao,ultima_veiculacao,horarios
+musica-a.mp3,Música A,Artista A,55,3,2026-12-08T06:00:00-03:00,2026-12-08T08:00:00-03:00,2026-12-08T06:00:00-03:00;2026-12-08T07:00:00-03:00;2026-12-08T08:00:00-03:00
+spot-b.mp3,Spot B,Anunciante B,23,1,2026-12-08T06:05:00-03:00,2026-12-08T06:05:00-03:00,2026-12-08T06:05:00-03:00
+```
 
-### 2.3 ⚠️ AVISO — layout `.exp` a confirmar com o ECAD
+Campos com vírgula, aspas ou quebra de linha seguem a RFC 4180
+(aspas duplicadas). Só entram as execuções que foram mesmo ao ar —
+itens saltados, excluídos ou cortados antes de ir ao ar não contam.
 
-> **O layout real do ficheiro `.exp` ainda precisa de ser confirmado
-> com o ECAD — ou com um `.exp` real da emissora — antes de se
-> considerar o exportador pronto.**
+### 2.3 Como gerar (resumo)
+
+Aba **Relatórios** → colar o CSV do log de execução do Play It!
+(comando `motor_log_csv`) → **"Auditoria por ficheiro (CSV)"** →
+**"Descarregar .csv"** (`relatorio-auditoria.csv`). O relatório é
+gerado pelo `radio-core` (`relatorio_auditoria_csv`, a partir do
+log + cadastro) — ver `docs/EXECUCAO.md` §4.3.
+
+Os relatórios por execução (uma linha por veiculação, para
+conferência na planilha) continuam disponíveis na mesma aba:
+**"Músicas (CSV)"**, **"Spots (comprovante, CSV)"** e **"Músicas
+por execução (CSV)"**.
+
+### 2.4 Exportação `.exp` — em pausa (decisão da emissora, 08/12/2026)
+
+> **A exportação `.exp` é desnecessária por enquanto e está fora
+> do âmbito de entrega.** O relatório de auditoria é o CSV simples
+> desta secção.
 
 O que isto significa, na prática:
 
-- Este scaffold **não inventou nenhum layout definitivo**. O comando
-  `gerar_relatorio_ecad` delega integralmente no `radio-core`
-  (`validate_ecad_record` + `to_exp_line`); o layout que vale é o que
-  o core validar.
-- O Áudio Master (referência) gera o `.exp` "nos requisitos técnicos
-  exigidos pelo ECAD" e com **validação de layout antes de exportar** —
-  é esse o comportamento copiado aqui: validar primeiro, exportar
-  depois, e falhar com erro claro se o layout não passar.
-- **Antes de enviar o primeiro `.exp` real:** confirmar com o ECAD
-  (ou comparar com um `.exp` aceite anteriormente pela emissora) e,
-  se for preciso, ajustar o `radio-core` — nunca editar o `.exp` à
-  mão para "fazer passar". Se o layout mudar, a mudança é no core,
-  com teste, não no ficheiro gerado.
-- Existe um documento reservado para o layout confirmado no projeto
-  (`docs/formato-ecad.md`, na raiz do projeto) — é lá que o layout
-  confirmado deve ser registado quando existir.
-
-### 2.4 Como gerar (resumo)
-
-Aba **Relatórios** → "Gerar relatório ECAD (.exp)" → conferir o
-conteúdo no painel → "Descarregar .exp". Detalhe passo a passo em
-`docs/EXECUCAO.md` §4.3.
+- A UI do Record It! **não oferece** nenhum botão de exportar
+  `.exp` nem de descarregar `.exp`.
+- O código de validação do `.exp` continua guardado no
+  `radio-core` (`ecad.rs`: `validate_ecad_record` +
+  `to_exp_line`, que devolve `Err` de propósito enquanto o layout
+  não for confirmado) e o comando `gerar_relatorio_ecad` continua
+  registado no backend — para o dia em que a emissora voltar a
+  precisar dele. Não apagar.
+- Se um dia a exportação voltar: confirmar o layout real com um
+  `.exp` aceite anteriormente pela emissora, registá-lo em
+  `docs/FORMATO-ECAD.md` (radio-core) e só depois voltar a
+  oferecer o botão — com teste contra um `.exp` real. Nunca editar
+  um `.exp` à mão para "fazer passar".
 
 ---
 
@@ -129,9 +139,8 @@ anunciante junto com o ficheiro de gravação.
 Tudo o que foi ao ar, com:
 
 - Data/hora de início e fim, tipo (música, comercial, vinheta, hora
-  certa, temperatura, texto, trilha), código, título, artista/cliente;
-- **Origem**: programado / manual / excluído (igual aos "Blocos
-  Executados" do Áudio Master);
+  certa, texto, trilha), código, título, artista/cliente;
+- **Origem**: programado / manual / sorteio / emergência;
 - **Operador** (quem estava no ar — login individual, guia §11.3);
 - **Foi ao ar** (sim/não) e motivo do corte, se houve;
 - **Divergências**: ficheiro em falta, hash alterado desde o cadastro,
@@ -167,8 +176,8 @@ Regras (guia §6.3):
    re-exportado com outro bitrate tem outro hash; o mesmo áudio com
    outra tag ID3 também. Para identificar o áudio mesmo com re-encode,
    a solução correta é **fingerprint acústico (Chromaprint / AcoustID)**
-   — fase 2, não MVP. No MVP, hash + log + ID3 chegam para o ECAD e
-   para o comprovante, desde que o acervo não seja re-exportado sem
+   — fase 2, não MVP. No MVP, hash + log + ID3 chegam para a auditoria
+   e para o comprovante, desde que o acervo não seja re-exportado sem
    recadastro.
 
 ### 5.1 Como verificar um hash (operador)
@@ -199,9 +208,10 @@ ficheiro" → caminho do ficheiro → "Calcular SHA-256 + MD5"
   do registo (título, artista, álbum, género, duração). Se o ficheiro
   for retaggeado depois, o relatório usa o que estava cadastrado
   quando tocou — e assinala a divergência se o hash mudou.
-- Um ficheiro sem ID3 (título/artista vazios) **não entra no relatório
-  ECAD como válido**: a validação (`validate_ecad_record`) rejeita o
-  registo e o operador tem de completar o cadastro antes de gerar.
+- Um ficheiro sem ID3 (título/artista vazios) **entra no relatório
+  de auditoria com os campos vazios** e o nome do ficheiro vazio
+  quando não está cadastrado: o operador completa o cadastro para
+  o relatório ficar completo.
 - Áudio do WhatsApp (`.ogg/.opus`, `.m4a`) importado sem conversão
   manual: o sistema lê duração/ID3 (quando existe), calcula o SHA-256
   e regista — ver guia §11.2. Áudio de WhatsApp quase nunca traz ID3
