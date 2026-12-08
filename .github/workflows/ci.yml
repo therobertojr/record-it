@@ -41,6 +41,10 @@ jobs:
           # no radio-core (guia §11.2) e para gerar áudio de teste.
           sudo apt-get install -y ffmpeg
 
+      - name: Instalar ffmpeg e sqlite3 (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg sqlite -y
+
       - name: Instalar Rust (stable)
         uses: dtolnay/rust-toolchain@stable
 
