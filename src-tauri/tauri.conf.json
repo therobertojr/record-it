@@ -1,1 +1,50 @@
-{"$schema":"https://schema.tauri.app/config/2","app":{"security":{"csp":"default-src 'self'; img-src 'self' asset: https://asset.localhost; style-src 'self' 'unsafe-inline'"},"windows":[{"center":true,"fullscreen":false,"height":760,"resizable":true,"title":"Record It! — Gravação de censura e auditoria","width":1100}]},"build":{"beforeBuildCommand":"npm run build","beforeDevCommand":"npm run dev:web","devUrl":"http://localhost:1420","frontendDist":"../dist"},"bundle":{"active":true,"category":"Multimedia","icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.png","icons/icon.ico"],"linux":{"appimage":{"bundleMediaFramework":false}},"longDescription":"Record It! grava o que foi ao ar em cortes contínuos (prova de censura/auditoria) e emite o relatório ECAD (.exp) e o comprovante de veiculação de spots para anunciantes, a partir do log de execução do Play It!. Offline, Windows e Linux.","shortDescription":"Gravação de censura/auditoria e relatórios ECAD/comprovante","targets":["msi","deb","appimage"]},"identifier":"com.therobertojr.recordit","productName":"Record It!","version":"0.1.0"}
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "app": {
+        "security": {
+            "csp": "default-src 'self'; img-src 'self' asset: https://asset.localhost; style-src 'self' 'unsafe-inline'"
+        },
+        "windows": [
+            {
+                "center": true,
+                "fullscreen": false,
+                "height": 760,
+                "resizable": true,
+                "title": "Record It! — Gravação de censura e auditoria",
+                "width": 1100
+            }
+        ]
+    },
+    "build": {
+        "beforeBuildCommand": "npm run build",
+        "beforeDevCommand": "npm run dev:web",
+        "devUrl": "http://localhost:1420",
+        "frontendDist": "../dist"
+    },
+    "bundle": {
+        "active": true,
+        "category": "Music",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.png",
+            "icons/icon.ico"
+        ],
+        "linux": {
+            "appimage": {
+                "bundleMediaFramework": false
+            }
+        },
+        "longDescription": "Record It! grava o que foi ao ar em cortes contínuos (prova de censura/auditoria) e emite o relatório ECAD (.exp) e o comprovante de veiculação de spots para anunciantes, a partir do log de execução do Play It!. Offline, Windows e Linux.",
+        "shortDescription": "Gravação de censura/auditoria e relatórios ECAD/comprovante",
+        "targets": [
+            "msi",
+            "deb",
+            "appimage"
+        ]
+    },
+    "identifier": "com.therobertojr.recordit",
+    "productName": "Record It!",
+    "version": "0.1.0"
+}
