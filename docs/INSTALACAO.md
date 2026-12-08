@@ -225,3 +225,24 @@ cargo test --manifest-path src-tauri/Cargo.toml
 Se o `radio-core` mudar (nova API ou novo layout `.exp`), o `cargo`
 descarrega a nova versão no próximo build — e os testes do
 `src-tauri/src/lib.rs` acusam logo qualquer divergência de assinatura.
+
+---
+
+## 8. Instalador unificado da suíte (para os colegas da emissora)
+
+Este guia acima é para instalar a partir do código (desenvolvimento).
+Para **usar** o programa, não é preciso compilar nada: há instaladores
+prontos na aba **Releases** do GitHub.
+
+- **Instalar os 3 programas de uma só vez:** descarregue
+  `AutomacaoRadio-0.1.0-Windows-x64.exe` (Windows) ou
+  `automacao-radio-0.1.0-linux.tar.gz` (Linux) na Release da suíte, em
+  https://github.com/therobertojr/play-it/releases — guia completo em
+  `instalador/README.md` no repositório do Play It!.
+- **Instalar só o Record It!:** o `.msi` (Windows) ou o `.deb` (Linux)
+  desta app, na Release do repositório do Record It!.
+
+O instalador unificado não é assinado por certificado de código: no
+Windows aparece o aviso do SmartScreen ("editor desconhecido") — é
+esperado; clique em "Mais informações" e depois em "Executar mesmo
+assim".
