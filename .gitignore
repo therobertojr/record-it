@@ -1,0 +1,58 @@
+# Dependências
+node_modules/
+.pnp
+.pnp.*
+
+# Build
+dist/
+dist-ssr/
+*.local
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/
+**/*.rs.bk
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Gravações reais — NUNCA commitar (são prova, pesam gigabytes)
+# Ver fixtures/gravacoes/README.md
+Gravacoes/
+**/Gravacoes/
+*.mp3
+*.aac
+*.opus
+*.m4a
+*.wav
+*.flac
+*.ogg
+# Exceção: os fixtures de exemplo são só texto (CSV/README) — não há
+# áudios de exemplo neste repositório, por isso a regra acima não
+# precisa de exceções.
+
+# Ficheiros locais de configuração do operador
+radio.db
+pastas.json
+nowplaying.json
+nowplaying.txt
+gravacoes.json
