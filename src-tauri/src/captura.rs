@@ -447,7 +447,7 @@ mod tests {
         // Um WAV real de 2 s (o fixture deste repositório, em
         // `fixtures/audio/`) convertido para MP3.
         let wav = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/audio/musica-teste.wav");
+            .join("../fixtures/audio/musica-teste.wav");
         let dir = std::env::temp_dir().join("record_it_teste_converter");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("criar pasta de teste");
