@@ -1,0 +1,273 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  iniciarGravacao,
+  pararGravacao,
+  type ConfigGravacao,
+} from "../lib/api";
+
+type Fonte = "mix_interno" | "loopback" | "ambas";
+type Formato = "mp3" | "aac" | "opus";
+
+const BITRATES = [32, 64, 96, 128, 192, 320];
+const CORTES_MINUTOS = [15, 30, 60, 120, 240];
+
+function formatarTempo(totalSegundos: number): string {
+  const h = Math.floor(totalSegundos / 3600);
+  const m = Math.floor((totalSegundos % 3600) / 60);
+  const s = totalSegundos % 60;
+  const dois = (n: number) => String(n).padStart(2, "0");
+  return `${dois(h)}:${dois(m)}:${dois(s)}`;
+}
+
+function hojeISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function agoraFicheiro(): string {
+  const d = new Date();
+  const dois = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}_` +
+    `${dois(d.getHours())}-${dois(d.getMinutes())}-${dois(d.getSeconds())}`
+  );
+}
+
+const ROTULO_FONTE: Record<Fonte, string> = {
+  mix_interno: "mix",
+  loopback: "loopback",
+  ambas: "mix+loopback",
+};
+
+export default function PainelGravacao() {
+  const [fonte, setFonte] = useState<Fonte>("mix_interno");
+  const [formato, setFormato] = useState<Formato>("mp3");
+  const [bitrate, setBitrate] = useState<number>(128);
+  const [corte, setCorte] = useState<number>(60);
+  const [pasta, setPasta] = useState<string>("Gravacoes");
+  const [retencao, setRetencao] = useState<number>(90);
+
+  const [gravando, setGravando] = useState(false);
+  const [segundos, setSegundos] = useState(0);
+  const [inicio, setInicio] = useState<string | null>(null);
+  const [ficheiroAtual, setFicheiroAtual] = useState<string | null>(null);
+  const [mensagem, setMensagem] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aProcessar, setAProcessar] = useState(false);
+
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!gravando) return;
+    timerRef.current = window.setInterval(() => {
+      setSegundos((s) => s + 1);
+    }, 1000);
+    return () => {
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    };
+  }, [gravando]);
+
+  const nomeFicheiroPrevisto = useMemo(() => {
+    const data = inicio ? inicio.slice(0, 10) : hojeISO();
+    const hora = inicio ? inicio.slice(11).replace(/:/g, "-") : agoraFicheiro().slice(11);
+    return `${data}_${hora}_${ROTULO_FONTE[fonte]}.${formato}`;
+  }, [fonte, formato, inicio]);
+
+  async function aoIniciar() {
+    setErro(null);
+    setMensagem(null);
+    setAProcessar(true);
+    const config: ConfigGravacao = {
+      fonte,
+      formato,
+      bitrate_kbps: bitrate,
+      corte_minutos: corte,
+      pasta,
+      retencao_dias: retencao,
+    };
+    try {
+      const resposta = await iniciarGravacao(config);
+      setGravando(true);
+      setSegundos(0);
+      setInicio(new Date().toISOString());
+      setFicheiroAtual(nomeFicheiroPrevisto);
+      setMensagem(resposta);
+    } catch (e) {
+      setErro(`Não foi possível iniciar a gravação: ${String(e)}`);
+    } finally {
+      setAProcessar(false);
+    }
+  }
+
+  async function aoParar() {
+    setErro(null);
+    setAProcessar(true);
+    try {
+      const resposta = await pararGravacao();
+      setGravando(false);
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      setMensagem(resposta);
+    } catch (e) {
+      setErro(`Não foi possível parar a gravação: ${String(e)}`);
+    } finally {
+      setAProcessar(false);
+    }
+  }
+
+  return (
+    <section className="painel" aria-label="Painel de gravação">
+      <h2>Gravação de censura</h2>
+      <p className="muted">
+        Grava o que foi ao ar, em cortes contínuos, para prova e auditoria
+        (guia §6). O ficheiro atual fica em{" "}
+        <code>
+          {pasta}/{hojeISO()}/
+        </code>
+        .
+      </p>
+
+      <div className="linha-botoes" role="status">
+        <span className={`estado ${gravando ? "gravando" : "parado"}`}>
+          {gravando ? "● GRAVANDO" : "○ PARADO"}
+        </span>
+        <span className="tempo-decorrido">
+          <span className="etiqueta">tempo decorrido</span>
+          {formatarTempo(segundos)}
+        </span>
+      </div>
+
+      {ficheiroAtual && (
+        <p>
+          Ficheiro atual:{" "}
+          <code>
+            {pasta}/{ficheiroAtual.slice(0, 10)}/{ficheiroAtual}
+          </code>
+        </p>
+      )}
+
+      <div className="grade-campos">
+        <div className="campo">
+          <label htmlFor="fonte">Fonte</label>
+          <select
+            id="fonte"
+            value={fonte}
+            disabled={gravando}
+            onChange={(e) => setFonte(e.target.value as Fonte)}
+          >
+            <option value="mix_interno">Mix interno (motor do Play It!)</option>
+            <option value="loopback">Loopback do sistema (WASAPI / PipeWire)</option>
+            <option value="ambas">Ambas (mix interno + loopback)</option>
+          </select>
+        </div>
+
+        <div className="campo">
+          <label htmlFor="formato">Formato</label>
+          <select
+            id="formato"
+            value={formato}
+            disabled={gravando}
+            onChange={(e) => setFormato(e.target.value as Formato)}
+          >
+            <option value="mp3">MP3 (compatibilidade — predefinido)</option>
+            <option value="aac">AAC</option>
+            <option value="opus">Opus</option>
+          </select>
+        </div>
+
+        <div className="campo">
+          <label htmlFor="bitrate">Qualidade (bitrate)</label>
+          <select
+            id="bitrate"
+            value={bitrate}
+            disabled={gravando}
+            onChange={(e) => setBitrate(Number(e.target.value))}
+          >
+            {BITRATES.map((b) => (
+              <option key={b} value={b}>
+                {b} kbps
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="campo">
+          <label htmlFor="corte">Corte (split)</label>
+          <select
+            id="corte"
+            value={corte}
+            disabled={gravando}
+            onChange={(e) => setCorte(Number(e.target.value))}
+          >
+            {CORTES_MINUTOS.map((c) => (
+              <option key={c} value={c}>
+                a cada {c >= 60 ? `${c / 60} h` : `${c} min`}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="campo">
+          <label htmlFor="pasta">Pasta base das gravações</label>
+          <input
+            id="pasta"
+            type="text"
+            value={pasta}
+            disabled={gravando}
+            onChange={(e) => setPasta(e.target.value)}
+          />
+        </div>
+
+        <div className="campo">
+          <label htmlFor="retencao">Retenção (dias)</label>
+          <input
+            id="retencao"
+            type="number"
+            min={1}
+            max={3650}
+            value={retencao}
+            disabled={gravando}
+            onChange={(e) => setRetencao(Number(e.target.value))}
+          />
+        </div>
+      </div>
+
+      <p className="muted">
+        Nome do próximo ficheiro:{" "}
+        <code>
+          {pasta}/{hojeISO()}/{nomeFicheiroPrevisto}
+        </code>
+      </p>
+
+      <div className="linha-botoes">
+        {!gravando ? (
+          <button
+            type="button"
+            className="botao botao-rec"
+            disabled={aProcessar}
+            onClick={aoIniciar}
+          >
+            ● Iniciar gravação
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="botao botao-parar"
+            disabled={aProcessar}
+            onClick={aoParar}
+          >
+            ■ Parar gravação
+          </button>
+        )}
+      </div>
+
+      <div className="aviso">
+        <strong>A gravação é prova.</strong> O Record It! não permite editar
+        a gravação — nem cortar, nem apagar trechos por dentro da aplicação.
+        Se o disco encher, a gravação nova para e avisa; a prova antiga nunca
+        é apagada sem confirmação do administrador (guia §6.2 e §6.5).
+      </div>
+
+      {mensagem && <div className="resultado ok">{mensagem}</div>}
+      {erro && <div className="resultado erro">{erro}</div>}
+    </section>
+  );
+}
