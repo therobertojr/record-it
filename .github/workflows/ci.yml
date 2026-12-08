@@ -1,0 +1,72 @@
+name: CI — Record It!
+
+# Build e testes em Windows e Linux, a cada push e pull request.
+# O Record It! é multiplataforma (Windows 10/11 e Linux Ubuntu/Debian)
+# desde o dia 1 (guia §3) — por isso o CI corre nos dois SOs.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar dependências de sistema (Linux — Tauri 2)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libasound2-dev
+          # FFmpeg (só decoders de áudio, LGPL) — necessário para Opus/WMA
+          # no radio-core (guia §11.2) e para gerar áudio de teste.
+          sudo apt-get install -y ffmpeg
+
+      - name: Instalar Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Testes Rust (radio-core via comandos Tauri)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Instalar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências npm
+        run: npm ci
+
+      - name: Build do frontend (tsc + Vite)
+        run: npm run build
+
+      - name: Build do Tauri (instaladores)
+        # Gera .msi no Windows e .deb/.AppImage no Linux.
+        # Usa a dependência git do radio-core (branch main); ver README.md
+        # para a alternativa local por path quando os repos estão lado a lado.
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: .
+          args: --verbose
