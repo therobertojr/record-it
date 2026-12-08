@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Icone from "./Icone";
 import {
   calcularHash,
   descarregarTexto,
@@ -159,7 +160,7 @@ export default function Relatorios() {
       <div className="linha-botoes">
         <button
           type="button"
-          className="botao botao-primario"
+          className="botao botao-filled"
           disabled={aProcessar || logCsv.trim() === ""}
           onClick={() =>
             correr(() => relatorioMusicasDoLog(logCsv), (texto) => {
@@ -211,6 +212,7 @@ export default function Relatorios() {
               )
             }
           >
+            <Icone nome="download" tamanho={18} />
             Descarregar .csv
           </button>
         )}
@@ -220,7 +222,7 @@ export default function Relatorios() {
       <div className="linha-botoes">
         <button
           type="button"
-          className="botao botao-primario"
+          className="botao botao-filled"
           disabled={aProcessar}
           onClick={() =>
             correr(() => gerarRelatorioEcad(ECAD_EXEMPLO), (texto) => {
@@ -256,6 +258,7 @@ export default function Relatorios() {
               descarregarTexto("ecad-2026-12-08.exp", ultimoExp)
             }
           >
+            <Icone nome="download" tamanho={18} />
             Descarregar .exp
           </button>
         )}
@@ -271,6 +274,7 @@ export default function Relatorios() {
               )
             }
           >
+            <Icone nome="download" tamanho={18} />
             Descarregar .csv
           </button>
         )}
@@ -285,7 +289,7 @@ export default function Relatorios() {
       <div className="linha-botoes">
         <button
           type="button"
-          className="botao botao-primario"
+          className="botao botao-filled"
           disabled={aProcessar}
           onClick={() =>
             correr(
@@ -313,6 +317,7 @@ export default function Relatorios() {
               )
             }
           >
+            <Icone nome="download" tamanho={18} />
             Descarregar comprovante .csv
           </button>
         )}
