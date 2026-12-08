@@ -88,9 +88,10 @@ da sessão é o backend.
 
 ### 2.3 Estilo
 
-`src/styles.css`: tema escuro de estúdio por defeito
-(`color-scheme: dark`), com variáveis CSS. Nada de cores claras fixas
-no fundo. O vermelho REC (`#e5484d`) marca a gravação; música,
+`src/styles.css`: tema claro por omissão (`color-scheme: light`), com
+variáveis CSS aplicadas por `src/lib/tema.ts` (temas Claro, Escuro,
+Estúdio, Alto contraste e Personalizado; a escolha do operador persiste
+em `localStorage`). O vermelho REC (`#dc2626`) marca a gravação; música,
 comercial, vinheta e hora certa têm cores próprias na linha do tempo.
 
 ---
@@ -210,7 +211,7 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 |---|---|---|
 | Tauri 2 + Rust + React/TS | Binário leve, startup rápido, WebView nativo; UI web itera depressa (guia §3.1) | Electron (pesado, risco de engasgo no áudio) |
 | Comandos Tauri finos, lógica no core | O mesmo core serve aos 3 módulos; UI substituível (guia §3.2) | Lógica no frontend ou nos comandos |
-| MP3 por defeito na gravação | Compatibilidade — é o que o Logger 2.0 e as emissoras já usam (guia §6.2) | Opus (melhor compressão, menos compatível com ferramentas antigas) |
+| MP3 por defeito na gravação | Compatibilidade — é o que outros sistemas de automação e as emissoras já usam (guia §6.2) | Opus (melhor compressão, menos compatível com ferramentas antigas) |
 | SHA-256 como hash de auditoria; MD5 só compat | Colisões de MD5 conhecidas; SHA-256 é o padrão atual (guia §6.3) | Só MD5 (herdado de sistemas antigos) |
 | Relatório nasce do log, não da grade | A grade é o plano; o log é o que foi ao ar (guia §6.3) | Gerar ECAD a partir da grade (errado quando algo falha) |
 | Sem edição da gravação no módulo | A gravação é prova (guia §6.5) | Editor de áudio embutido |
