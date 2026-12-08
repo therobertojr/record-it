@@ -58,7 +58,7 @@ export interface ConfigGravacao {
   formato: string;
   /** Bitrate em kbps: 32, 64, 96, 128, 192 ou 320. */
   bitrate_kbps: number;
-  /** Corte (split) em minutos: 15, 30, 60, 120 ou 240. */
+  /** Corte (split) em minutos: 1, 5, 15, 30, 60, 120, 240, 480, 720 ou 1440. */
   corte_minutos: number;
   /** Pasta base das gravações (os ficheiros vão para `Gravacoes/YYYY-MM-DD/`). */
   pasta: string;
@@ -141,6 +141,54 @@ export async function pararGravacao(): Promise<string> {
 /** Dispositivos de entrada disponíveis (nomes do cpal). */
 export async function dispositivosEntrada(): Promise<string[]> {
   return invoke<string[]>("dispositivos_entrada");
+}
+
+/** Lista as gravações de uma pasta base, recursivamente (inclui as pastas por dia). */
+export async function listarGravacoesRecursivo(
+  pasta: string,
+): Promise<GravacaoInfo[]> {
+  return invoke<GravacaoInfo[]>("listar_gravacoes_recursivo", { pasta });
+}
+
+/** Exporta a lista de gravações de uma pasta base em CSV. */
+export async function exportarGravacoesCsv(pasta: string): Promise<string> {
+  return invoke<string>("exportar_gravacoes_csv", { pasta });
+}
+
+/** Estimativa de tamanho para um bitrate (por hora e por dia,
+ *  ficheiro de entrega e prova WAV). */
+export async function estimativaTamanho(bitrateKbps: number): Promise<string> {
+  return invoke<string>("estimativa_tamanho", { bitrateKbps });
+}
+
+/** Informação sobre o diretório das gravações (existe, espaço livre,
+ *  consumo estimado por dia). */
+export async function infoDiretorio(
+  pasta: string,
+  bitrateKbps: number,
+): Promise<string> {
+  return invoke<string>("info_diretorio", { pasta, bitrateKbps });
+}
+
+/** Limpeza das gravações antigas a pedido do operador. `proteger` é
+ *  o caminho de um ficheiro que nunca deve ser apagado (ex.: o
+ *  segmento em gravação). */
+export async function limparGravacoesAntigas(
+  pasta: string,
+  retencaoDias: number,
+  proteger: string | null,
+): Promise<string> {
+  return invoke<string>("limpar_gravacoes_antigas_cmd", {
+    pasta,
+    retencaoDias,
+    proteger,
+  });
+}
+
+/** Compacta a base de índice das gravações (`radio.db`, VACUUM +
+ *  ANALYZE) e devolve o tamanho antes e depois. */
+export async function compactarBaseDados(pasta: string): Promise<string> {
+  return invoke<string>("compactar_base_dados_cmd", { pasta });
 }
 
 /** Relatório de músicas executadas (CSV), a partir do log do Play It!. */
