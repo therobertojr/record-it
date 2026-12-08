@@ -2,13 +2,15 @@ import { useState } from "react";
 import PainelGravacao from "./components/PainelGravacao";
 import LinhaDoTempo from "./components/LinhaDoTempo";
 import Relatorios from "./components/Relatorios";
+import SeletorTema from "./components/SeletorTema";
+import Icone, { type NomeIcone } from "./components/Icone";
 
 type Aba = "gravacao" | "linha-do-tempo" | "relatorios";
 
-const ABAS: Array<{ id: Aba; rotulo: string }> = [
-  { id: "gravacao", rotulo: "Gravação" },
-  { id: "linha-do-tempo", rotulo: "Linha do tempo" },
-  { id: "relatorios", rotulo: "Relatórios" },
+const ABAS: Array<{ id: Aba; rotulo: string; icone: NomeIcone }> = [
+  { id: "gravacao", rotulo: "Gravação", icone: "mic" },
+  { id: "linha-do-tempo", rotulo: "Linha do tempo", icone: "schedule" },
+  { id: "relatorios", rotulo: "Relatórios", icone: "assessment" },
 ];
 
 export default function App() {
@@ -24,20 +26,25 @@ export default function App() {
             relatórios ECAD e comprovante de anunciante.
           </p>
         </div>
-        <span className="selo-rec">
-          <span className="bolinha" aria-hidden="true" /> REC • OFFLINE
-        </span>
+        <div className="cabecalho-acoes">
+          <SeletorTema />
+          <span className="selo-rec">
+            <span className="bolinha" aria-hidden="true" /> REC • OFFLINE
+          </span>
+        </div>
       </header>
 
-      <nav className="abas" aria-label="Secções do Record It!">
+      <nav className="abas" role="tablist" aria-label="Secções do Record It!">
         {ABAS.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={aba === item.id ? "ativa" : ""}
-            aria-pressed={aba === item.id}
+            role="tab"
+            className={`aba ${aba === item.id ? "ativa" : ""}`}
+            aria-selected={aba === item.id}
             onClick={() => setAba(item.id)}
           >
+            <Icone nome={item.icone} tamanho={18} />
             {item.rotulo}
           </button>
         ))}
