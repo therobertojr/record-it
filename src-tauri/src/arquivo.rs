@@ -597,9 +597,38 @@ mod tests {
 
     #[test]
     fn indexar_gravacoes_aceita_nome_com_aspas_e_parenteses() {
-        // AU-B10: um nome de ficheiro com `'` e `"` não pode partir
-        // a consulta — os valores vão por parâmetros ligados.
+        // AU-B10: um nome de ficheiro com `'` não pode partir a
+        // consulta — os valores vão por parâmetros ligados. O apóstrofo
+        // é o carácter perigoso em SQL e é válido no Windows; as aspas
+        // duplas (`"`) são proibidas em nomes no Windows (erro 123) e
+        // ficam no teste só-Unix abaixo.
         let dir = std::env::temp_dir().join("record_it_teste_indice_aspas");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("2026-12-08")).unwrap();
+        fs::write(
+            dir.join("2026-12-08")
+                .join("2026-12-08_06-00-00_loopback's (teste).mp3"),
+            b"x",
+        )
+        .unwrap();
+        let n = indexar_gravacoes(&dir).expect("indexar devia correr");
+        assert_eq!(n, 1);
+        assert_eq!(
+            contar_segmentos_indexados(&dir).expect("contar"),
+            1,
+            "a linha com aspas no nome devia estar no índice"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn indexar_gravacoes_aceita_nome_com_aspas_duplas() {
+        // AU-B10 (só Unix): as aspas duplas são proibidas em nomes de
+        // ficheiro no Windows (erro 123), por isso este caso vive só
+        // fora do Windows; o comportamento testado é o mesmo — os
+        // valores vão por parâmetros ligados.
+        let dir = std::env::temp_dir().join("record_it_teste_indice_aspas_duplas");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("2026-12-08")).unwrap();
         fs::write(

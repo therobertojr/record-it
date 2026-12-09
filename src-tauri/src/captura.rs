@@ -766,9 +766,9 @@ mod tests {
         let caminho = caminho_ffmpeg().expect("o ffmpeg do PATH devia ser encontrado");
         assert!(caminho.is_file(), "o ffmpeg descoberto devia existir: {}", caminho.display());
         assert_eq!(
-            caminho.file_name().and_then(|n| n.to_str()),
+            caminho.file_stem().and_then(|n| n.to_str()),
             Some("ffmpeg"),
-            "o binário descoberto devia chamar-se ffmpeg"
+            "o binário descoberto devia chamar-se ffmpeg (ffmpeg.exe no Windows)"
         );
     }
 
