@@ -232,16 +232,15 @@ fn abrir_base_dados(base_dados: &Path) -> Result<rusqlite::Connection, String> {
     }
     let db = rusqlite::Connection::open(base_dados)
         .map_err(|e| format!("Não foi possível abrir {}: {e}", base_dados.display()))?;
-    db
-        .execute_batch(
-            "CREATE TABLE IF NOT EXISTS segmentos (\
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS segmentos (\
              caminho TEXT PRIMARY KEY, ficheiro TEXT NOT NULL, \
              inicio TEXT NOT NULL, fim TEXT, formato TEXT, \
              bitrate_kbps INTEGER, sha256 TEXT, tamanho_bytes INTEGER); \
              CREATE INDEX IF NOT EXISTS idx_segmentos_inicio \
              ON segmentos(inicio);",
-        )
-        .map_err(|e| format!("Não foi possível criar a tabela segmentos: {e}"))?;
+    )
+    .map_err(|e| format!("Não foi possível criar a tabela segmentos: {e}"))?;
     Ok(db)
 }
 
@@ -313,11 +312,10 @@ pub fn indexar_gravacoes(pasta: &Path) -> Result<usize, String> {
 pub fn contar_segmentos_indexados(pasta: &Path) -> Result<i64, String> {
     let base_dados = caminho_base_dados(pasta);
     let db = abrir_base_dados(&base_dados)?;
-    db
-        .query_row("SELECT COUNT(*) FROM segmentos", [], |linha| {
-            linha.get::<_, i64>(0)
-        })
-        .map_err(|e| format!("Não foi possível contar o índice: {e}"))
+    db.query_row("SELECT COUNT(*) FROM segmentos", [], |linha| {
+        linha.get::<_, i64>(0)
+    })
+    .map_err(|e| format!("Não foi possível contar o índice: {e}"))
 }
 
 /// Início (`YYYY-MM-DD HH:MM:SS`) lido do nome do ficheiro de
@@ -362,8 +360,7 @@ pub fn compactar_base_dados(pasta: &Path) -> Result<ResultadoCompactacao, String
     let base_dados = caminho_base_dados(pasta);
     let antes = fs::metadata(&base_dados).map(|m| m.len()).unwrap_or(0);
     let db = abrir_base_dados(&base_dados)?;
-    db
-        .execute_batch("VACUUM; ANALYZE;")
+    db.execute_batch("VACUUM; ANALYZE;")
         .map_err(|e| format!("Não foi possível compactar a base de dados: {e}"))?;
     let depois = fs::metadata(&base_dados).map(|m| m.len()).unwrap_or(0);
     Ok(ResultadoCompactacao {
@@ -556,8 +553,7 @@ mod tests {
         // concatenado, nem nos testes.
         let base = caminho_base_dados(&dir);
         {
-            let mut db =
-                rusqlite::Connection::open(&base).expect("abrir a base de teste");
+            let mut db = rusqlite::Connection::open(&base).expect("abrir a base de teste");
             let tx = db.transaction().expect("transação");
             {
                 let mut stmt = tx
@@ -575,8 +571,7 @@ mod tests {
                 }
             }
             tx.commit().expect("commit");
-            db
-                .execute("DELETE FROM segmentos WHERE ficheiro LIKE 'lixo-%'", [])
+            db.execute("DELETE FROM segmentos WHERE ficheiro LIKE 'lixo-%'", [])
                 .expect("apagar as linhas temporárias");
         }
         let antes = fs::metadata(&base).map(|m| m.len()).unwrap_or(0);

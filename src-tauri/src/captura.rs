@@ -43,6 +43,22 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// No Windows, os processos filhos não abrem janela de consola
+/// (`CREATE_NO_WINDOW`, 0x08000000): sem isto, cada conversão de
+/// segmento com `ffmpeg` mostrava uma janela de CMD (itens 5 e 8 do
+/// feedback v0.1.0). Noutros sistemas operativos não faz nada, para
+/// o mesmo código compilar no Linux (o CI corre nos dois).
+#[cfg(target_os = "windows")]
+fn sem_janela(comando: &mut std::process::Command) -> &mut std::process::Command {
+    use std::os::windows::process::CommandExt;
+    comando.creation_flags(0x08000000)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn sem_janela(comando: &mut std::process::Command) -> &mut std::process::Command {
+    comando
+}
+
 /// Um segmento fechado à espera de conversão (fila da thread de
 /// conversão — ver `Captura::iniciar`).
 struct PedidoConversao {
@@ -161,7 +177,10 @@ pub fn converter_segmento(wav: &Path, formato: &str, bitrate_kbps: u32) -> Optio
         );
         return None;
     };
-    let estado = std::process::Command::new(ffmpeg)
+    let mut comando = std::process::Command::new(ffmpeg);
+    sem_janela(&mut comando);
+    let estado = comando
+        .arg("-nostdin")
         .arg("-v")
         .arg("error")
         .arg("-i")
@@ -171,6 +190,7 @@ pub fn converter_segmento(wav: &Path, formato: &str, bitrate_kbps: u32) -> Optio
         .arg("-b:a")
         .arg(format!("{bitrate_kbps}k"))
         .arg(&saida)
+        .stdin(std::process::Stdio::null())
         .status()
         .ok()?;
     if estado.success() {
@@ -278,8 +298,7 @@ impl Captura {
         self.limpar_listas_da_sessao();
         // Thread de conversão (fila separada, AU-A15): a conversão
         // de um segmento fechado nunca atrasa a drenagem da captura.
-        let (conversao_tx, conversao_rx) =
-            std::sync::mpsc::channel::<PedidoConversao>();
+        let (conversao_tx, conversao_rx) = std::sync::mpsc::channel::<PedidoConversao>();
         let convertidos_conv = Arc::clone(&self.convertidos);
         let handle_conversao = std::thread::Builder::new()
             .name("record-it-conversao".to_string())
@@ -480,10 +499,8 @@ fn capturar(
                     move |dados: &[f32], _: &cpal::InputCallbackInfo| {
                         let aceites = anel_cb.empurrar(dados);
                         if aceites < dados.len() {
-                            descartadas_cb.fetch_add(
-                                (dados.len() - aceites) as u64,
-                                Ordering::Relaxed,
-                            );
+                            descartadas_cb
+                                .fetch_add((dados.len() - aceites) as u64, Ordering::Relaxed);
                         }
                     },
                     erro_cb,
@@ -505,10 +522,8 @@ fn capturar(
                             }
                             let aceites = anel_cb.empurrar(&temp[..bocado.len()]);
                             if aceites < bocado.len() {
-                                descartadas_cb.fetch_add(
-                                    (bocado.len() - aceites) as u64,
-                                    Ordering::Relaxed,
-                                );
+                                descartadas_cb
+                                    .fetch_add((bocado.len() - aceites) as u64, Ordering::Relaxed);
                             }
                         }
                     },
@@ -531,10 +546,8 @@ fn capturar(
                             }
                             let aceites = anel_cb.empurrar(&temp[..bocado.len()]);
                             if aceites < bocado.len() {
-                                descartadas_cb.fetch_add(
-                                    (bocado.len() - aceites) as u64,
-                                    Ordering::Relaxed,
-                                );
+                                descartadas_cb
+                                    .fetch_add((bocado.len() - aceites) as u64, Ordering::Relaxed);
                             }
                         }
                     },
@@ -729,8 +742,7 @@ mod tests {
     fn converter_segmento_recusa_escrever_por_cima_do_existente() {
         // AU-B17: se o ficheiro convertido já existir, a conversão
         // é recusada (com aviso em log) e o ficheiro fica intacto.
-        let wav = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../fixtures/audio/musica-teste.wav");
+        let wav = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/audio/musica-teste.wav");
         let dir = std::env::temp_dir().join("record_it_teste_converter_existente");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("criar pasta de teste");
@@ -764,7 +776,11 @@ mod tests {
         // Descoberta embutida (D3): sem binário embutido neste
         // ambiente, cai para o ffmpeg do PATH com aviso em log.
         let caminho = caminho_ffmpeg().expect("o ffmpeg do PATH devia ser encontrado");
-        assert!(caminho.is_file(), "o ffmpeg descoberto devia existir: {}", caminho.display());
+        assert!(
+            caminho.is_file(),
+            "o ffmpeg descoberto devia existir: {}",
+            caminho.display()
+        );
         assert_eq!(
             caminho.file_stem().and_then(|n| n.to_str()),
             Some("ffmpeg"),
@@ -776,8 +792,7 @@ mod tests {
     fn converter_segmento_wav_para_mp3_com_ffmpeg() {
         // Um WAV real de 2 s (o fixture deste repositório, em
         // `fixtures/audio/`) convertido para MP3.
-        let wav = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../fixtures/audio/musica-teste.wav");
+        let wav = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/audio/musica-teste.wav");
         let dir = std::env::temp_dir().join("record_it_teste_converter");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("criar pasta de teste");
