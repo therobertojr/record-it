@@ -964,6 +964,18 @@ mod tests {
         let erro =
             iniciar_sessao(base, None, &estado).expect_err("corte de 2 min devia ser recusado");
         assert!(erro.contains("Corte inválido"), "erro: {erro}");
+        // No Windows, não arrancar a captura real com loopback: num
+        // runner sem placa de som o WASAPI derruba o processo de
+        // testes com STATUS_ACCESS_VIOLATION (runs #5 e #6 do CI).
+        // A aceitação do corte de 1 min é verificada directamente na
+        // função de validação; o arranque real com loopback é coberto
+        // no Linux.
+        #[cfg(target_os = "windows")]
+        {
+            assert!(corte_valido_minutos(1));
+            let _ = fs::remove_dir_all(std::env::temp_dir().join("record_it_teste_corte"));
+            return;
+        }
         // Corte de 1 min passa a validação (falha depois, sem
         // dispositivo de entrada neste VM — o erro já não é de corte).
         let estado2 = EstadoApp {
