@@ -400,20 +400,18 @@ mod tests {
 
     #[test]
     fn iniciar_sem_dispositivo_de_entrada_da_erro_honesto() {
+        // No Windows, nem sequer enumerar dispositivos: num runner
+        // sem placa de som, qualquer toque no WASAPI pelo cpal pode
+        // derrubar o processo de testes com STATUS_ACCESS_VIOLATION
+        // (runs #5 e #6 do CI). O caminho de erro honesto do `iniciar`
+        // é coberto no Linux.
+        #[cfg(target_os = "windows")]
+        {
+            return;
+        }
         // Este VM não tem dispositivos de entrada: a captura tem de
         // falhar com uma mensagem clara (e não fingir que gravou).
         let dispositivos = dispositivos_entrada();
-        // No Windows, o loopback WASAPI não é exposto pelo cpal
-        // (pendência documentada): abrir um stream de entrada num
-        // runner sem placa de som já derrubou o processo de testes
-        // com STATUS_ACCESS_VIOLATION dentro do WASAPI. Por isso,
-        // no Windows este teste só verifica a enumeração; o caminho
-        // de erro honesto do `iniciar` é coberto no Linux.
-        #[cfg(target_os = "windows")]
-        {
-            let _ = dispositivos;
-            return;
-        }
         #[cfg(not(target_os = "windows"))]
         if dispositivos.is_empty() {
             let mut captura = Captura::novo();
