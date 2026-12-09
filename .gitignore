@@ -12,6 +12,9 @@ dist-ssr/
 src-tauri/target/
 src-tauri/gen/
 **/*.rs.bk
+# Binário ffmpeg (sidecar) — descarregado em build-time pelo CI, nunca
+# commitado (ver docs/EMPACOTAMENTO.md).
+src-tauri/binaries/
 
 # Logs
 logs/

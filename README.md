@@ -1,4 +1,4 @@
-# Record It! — Gravação de censura/auditoria e relatórios ECAD/comprovante
+# Record It! — Gravação de censura/auditoria e relatórios de auditoria/comprovante
 
 **Projeto:** Automação de Rádio (Play It! + Make It! + Record It!)
 **Stack:** Tauri 2 + Rust (`radio-core`) + React 18 / TypeScript 5 / Vite 5
@@ -19,14 +19,16 @@ rádio. Ele faz duas coisas, e só duas:
 1. **Grava o ar em contínuo** (gravação de censura/auditoria), em cortes
    de 15 minutos a 4 horas, dentro de `Gravacoes/YYYY-MM-DD/`.
 2. **Emite os relatórios** que provam o que foi ao ar:
-   - **Relatório ECAD** (execução musical) em `.exp` + `.csv`;
+   - **Relatório de execução musical** em CSV (a exportação `.exp`
+     do ECAD está **em pausa** por decisão da emissora, 08/12/2026 —
+     ver `docs/RELATORIOS.md` §2.4);
    - **Comprovante de veiculação de spots** para o anunciante (`.csv`,
      PDF em fase posterior — ver `docs/RELATORIOS.md`);
    - **Log do dia / auditoria** em CSV e na linha do tempo interativa.
 
 Outros sistemas de automação oferecem funções equivalentes — gravação
-contínua de 24 h, linha do tempo, comprovantes e ECAD, e gerador de
-`.exp` com validação de layout.
+contínua de 24 h, linha do tempo, comprovantes e relatório de
+execução musical em CSV.
 
 ### 1.1 Para que serve, na prática
 
@@ -106,14 +108,15 @@ discordar, o relatório **assinala a divergência em vez de a esconder**
 │   PainelGravacao · LinhaDoTempo · Relatorios            │
 ├─────────────────────────────────────────────────────────┤
 │  Tauri commands (IPC fino) — src-tauri/src/lib.rs       │  ← sem lógica de rádio
-│   gerar_relatorio_ecad · calcular_hash · listar_gravacoes
+│   calcular_hash · listar_gravacoes
 │   iniciar_gravacao · parar_gravacao · ...               │
 ├─────────────────────────────────────────────────────────┤
 │  radio-core (Rust puro, sem Tauri, sem SO)              │
-│   play_log · track (ID3 + hash) · ecad (.exp) · recorder│
+│   play_log · track (ID3 + hash) · ecad (CSV; .exp em pausa) · recorder│
 ├─────────────────────────────────────────────────────────┤
 │  Adaptadores de plataforma (AudioSink / AudioSource)    │
-│   Windows: WASAPI loopback · Linux: PipeWire/PulseAudio │
+│   Windows: entrada (loopback indisponível — o cpal não   │
+│   expõe o WASAPI loopback) · Linux: PipeWire/PulseAudio  │
 └─────────────────────────────────────────────────────────┘
   Disco: SQLite (índice) + pastas de áudio (verdade) + .txt (mapas/grades)
 ```
@@ -187,12 +190,12 @@ record-it/
     components/
       PainelGravacao.tsx     ← fonte, formato, bitrate, corte, retenção, REC
       LinhaDoTempo.tsx       ← linha do tempo por hora + salto para o segundo
-      Relatorios.tsx         ← ECAD .exp/CSV, comprovante, SHA-256+MD5
+      Relatorios.tsx         ← CSV de auditoria/comprovante (ECAD .exp em pausa), SHA-256+MD5
       SeletorTema.tsx        ← seletor de tema + editor de papéis Material
       Icone.tsx              ← ícones estilo Material Symbols/Icons (SVG)
   src-tauri/
     Cargo.toml               ← tauri 2, serde, radio-core (git)
-    tauri.conf.json          ← identifier com.therobertojr.recordit; .msi + .deb/.AppImage
+    tauri.conf.json          ← identifier com.therobertojr.recordit; .msi + .deb
     build.rs                 ← tauri_build::build()
     capabilities/
       default.json           ← permissões Tauri 2 (só core:default)
@@ -208,7 +211,7 @@ record-it/
     INSTALACAO.md            ← pré-requisitos e instalação passo a passo
     EXECUCAO.md              ← dev, produção, instalador, primeiro uso, problemas
     ARQUITETURA.md           ← camadas, comandos, estado, decisões
-    RELATORIOS.md            ← ECAD .exp, comprovante, CSV, hashes, limites
+    RELATORIOS.md            ← CSV de auditoria, comprovante, hashes, limites (.exp em pausa)
     TEMA.md                  ← Material Design 3: papéis de cor, temas,
                                tipografia, formas, componentes, ícones
   .github/
@@ -236,12 +239,11 @@ npm run dev          # abre o Record It! em modo desenvolvimento
 
 ---
 
-## 6. Estado atual (scaffold — 08/12/2026)
+## 6. Estado atual (08/12/2026)
 
-Este repositório é o **scaffold real** (Prompt 0 do guia §8.4): a
-aplicação abre, as três telas funcionam com estado local e dados de
-exemplo, e os comandos Tauri delegam no `radio-core` onde o contrato
-já existe.
+A aplicação abre, as três telas funcionam, os comandos Tauri delegam
+no `radio-core` e o CI (Windows + Linux) está verde. O que ficou
+como esqueleto / TODO está abaixo — nada disto foi escondido.
 
 **O que já funciona:**
 
@@ -258,8 +260,9 @@ já existe.
   1 px, densidade compacta, sem gradientes nem "cara de IA".
 - Linha do tempo por hora com os itens do log de exemplo; clicar num
   item regista o salto para o segundo exato.
-- Relatórios ECAD (`.exp` via `radio-core` + CSV) e comprovante de
-  anunciante (CSV), com descarga de ficheiro; cálculo de SHA-256 + MD5
+- Relatórios de auditoria e comprovante de anunciante em CSV (a
+  exportação `.exp` do ECAD está em pausa por decisão da emissora,
+  08/12/2026), com descarga de ficheiro; cálculo de SHA-256 + MD5
   de qualquer ficheiro via `radio_core::track::hash_file`.
 - Comandos Tauri finos em `src-tauri/src/lib.rs`, com testes unitários
   das funções puras (`cargo test`).
@@ -267,27 +270,36 @@ já existe.
 
 **O que ficou como esqueleto / TODO (não confundir com pronto):**
 
-1. **Captura de áudio real (Prompt 5 do guia).** `iniciar_gravacao` /
-   `parar_gravacao` guardam a configuração e devolvem uma mensagem
-   explícita a dizer que a captura ainda não existe. A captura do mix
-   bus interno e do loopback WASAPI (Windows) / PipeWire (Linux) ainda
-   não foi implementada — **nenhuma API de captura foi inventada**;
-   quando existir, é nestes dois comandos que ela entra, sem mudar a UI.
-2. **Layout `.exp` do ECAD.** O comando valida com
-   `validate_ecad_record` e gera com `to_exp_line` do `radio-core`,
-   mas o layout real ainda precisa de ser confirmado com o ECAD (ou
-   com um `.exp` real da emissora). Não foi inventado nenhum layout
-   definitivo.
-3. **Leitura do log real.** A UI usa os dados de exemplo de
-   `fixtures/log-exemplo.csv`. No v1, a Linha do Tempo e os Relatórios
-   leem o `PlayLog` do `radio-core` (log de execução do Play It!).
+1. **Captura de áudio real (Prompt 5 do guia) — implementada.**
+   `iniciar_gravacao` / `parar_gravacao` gravam de facto (ver
+   `docs/EXECUCAO.md` §4): no Linux, o monitor PipeWire/PulseAudio;
+   no Windows, a fonte "loopback" é recusada com erro explícito
+   (DOC-C1 — o cpal não expõe o loopback WASAPI): aí, grave o mix
+   no Play It!. O ficheiro de prova é WAV com SHA-256 no fecho; o
+   formato de entrega é uma conversão do WAV via ffmpeg. A
+   enumeração de dispositivos só corre quando o operador abre o
+   seletor (AU-A14) — a app nunca toca no áudio ao arrancar.
+2. **Exportação `.exp` do ECAD — em pausa por decisão da emissora
+   (08/12/2026).** O relatório de auditoria é o CSV simples. O
+   comando valida com `validate_ecad_record` e gera com `to_exp_line`
+   do `radio-core`, mas o layout real ainda precisa de ser confirmado
+   com o ECAD (ou com um `.exp` real da emissora) e a UI não oferece
+   o botão. Não foi inventado nenhum layout definitivo. Ver
+   `docs/RELATORIOS.md` §2.4.
+3. **Leitura do log real — implementada.** A Linha do tempo lê o
+   `PlayLog` do `radio-core` (log de execução do Play It!, AU-M25)
+   e os Relatórios "a partir do log" leem o CSV colado; as secções
+   de demonstração continuam a usar os dados de exemplo de
+   `fixtures/log-exemplo.csv`.
 4. **Comprovante em PDF.** O conteúdo completo já existe em CSV; falta
    decidir a biblioteca e o layout do PDF.
-5. **Reprodutor com seek na Linha do Tempo.** O salto para o segundo
-   é registado e mostrado; falta a reprodução do áudio nesse segundo.
-6. **Hora local nos nomes de ficheiro.** O scaffold usa UTC nos nomes
-   `YYYY-MM-DD_HH-MM-SS_fonte.mp3`; falta ligar ao relógio local da
-   emissora (ver TODO em `src-tauri/src/lib.rs`).
+5. **Reprodutor com seek na Linha do Tempo — implementado
+   (AU-M25).** Clicar num item que foi ao ar encontra o ficheiro de
+   gravação que cobre esse instante e reproduz-o com o mesmo
+   reprodutor da aba Arquivo, com seek para o segundo exato.
+6. **Hora local nos nomes de ficheiro — implementada (AU-A16).**
+   Os nomes usam a hora da emissora (-03:00): o nome previsto na
+   tela é o nome real gravado (`2026-12-08_06-00-00_loopback.wav`).
 7. **Fingerprint acústico (Chromaprint/AcoustID)** — fase 2, não MVP.
 
 Ver a lista completa de TODOs em `docs/ARQUITETURA.md` (§7) e no
