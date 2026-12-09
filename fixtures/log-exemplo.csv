@@ -1,16 +1,6 @@
-# Log de execução de exemplo — 08/12/2026 (segunda-feira)
-# Fonte: Play It! (log de execução). Estes dados são os mesmos que a UI
-# do Record It! mostra em LinhaDoTempo.tsx e em Relatorios.tsx.
-#
-# ATENÇÃO: os valores de sha256 abaixo são FICTÍCIOS (padrões repetidos
-# a1…, b2…, c3…), só para demonstrar o formato. Um log real traz o
-# SHA-256 calculado no cadastro de cada ficheiro (radio-core, track).
-# Os títulos/artistas/clientes são inventados para o exemplo.
-#
-# Colunas: hora_inicio,hora_fim,tipo,codigo,titulo,artista_ou_cliente,album,duracao_segundos,ficheiro,sha256,origem,operador,foi_ao_ar
-hora_inicio,hora_fim,tipo,codigo,titulo,artista_ou_cliente,album,duracao_segundos,ficheiro,sha256,origem,operador,foi_ao_ar
-2026-12-08T06:00:00,2026-12-08T06:00:08,vinheta,VH,Vinheta de hora,Vinhetas,,8,2026-12-08_06-00-00_mix.mp3,a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1,programado,operador1,true
-2026-12-08T06:00:08,2026-12-08T06:00:38,comercial,0055,Spot — Supermercado Bom Preço,Supermercado Bom Preço,,30,2026-12-08_06-00-00_mix.mp3,b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2,programado,operador1,true
-2026-12-08T06:00:38,2026-12-08T06:01:08,comercial,0023,Spot — Farmácia Central,Farmácia Central,,30,2026-12-08_06-00-00_mix.mp3,c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3,programado,operador1,true
-2026-12-08T06:01:08,2026-12-08T06:04:42,musica,1234,Exemplo de música — Artista Exemplo,Artista Exemplo,Álbum Exemplo,214,2026-12-08_06-00-00_mix.mp3,d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4,programado,operador1,true
-2026-12-08T06:04:42,2026-12-08T06:08:00,musica,0871,Outra música de exemplo,Cantora Exemplo,Álbum Exemplo 2,198,2026-12-08_06-00-00_mix.mp3,e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5,programado,operador1,true
+started_at,ended_at,track_code,title_snapshot,artist_snapshot,sha256_snapshot,item_type,origin,operator,aired,cut_reason
+2026-12-08T06:00:00-03:00,2026-12-08T06:00:08-03:00,VH,Vinheta de hora,Vinhetas,a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1,vinheta,programado,operador1,true,
+2026-12-08T06:00:08-03:00,2026-12-08T06:00:38-03:00,0055,Spot — Supermercado Bom Preço,Supermercado Bom Preço,b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2,comercial,programado,operador1,true,
+2026-12-08T06:00:38-03:00,2026-12-08T06:01:08-03:00,0023,Spot — Farmácia Central,Farmácia Central,c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3,comercial,programado,operador1,true,
+2026-12-08T06:01:08-03:00,2026-12-08T06:04:42-03:00,1234,Exemplo de música — Artista Exemplo,Artista Exemplo,d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4,musica,programado,operador1,true,
+2026-12-08T06:04:42-03:00,2026-12-08T06:08:00-03:00,0871,Outra música de exemplo,Cantora Exemplo,e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5,musica,programado,operador1,true,
