@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   descarregarTexto,
+  escolherPasta,
   exportarGravacoesCsv,
   listarGravacoesRecursivo,
   type GravacaoInfo,
@@ -65,6 +66,16 @@ export default function ArquivoGravacoes() {
       return true;
     });
   }, [lista, data, horaInicio, horaFim, texto]);
+
+  async function aoEscolherPasta() {
+    setErro(null);
+    try {
+      const escolhido = await escolherPasta("Escolher a pasta base das gravações");
+      if (escolhido !== null) setPasta(escolhido);
+    } catch (e) {
+      setErro(`Não foi possível abrir o seletor de pastas: ${String(e)}`);
+    }
+  }
 
   async function aoListar() {
     setErro(null);
@@ -147,6 +158,15 @@ export default function ArquivoGravacoes() {
             value={pasta}
             onChange={(e) => setPasta(e.target.value)}
           />
+          <small>
+            <button
+              type="button"
+              className="botao"
+              onClick={() => void aoEscolherPasta()}
+            >
+              Escolher pasta…
+            </button>
+          </small>
         </div>
         <div className="campo">
           <label htmlFor="arquivo-data">Data (AAAA-MM-DD)</label>

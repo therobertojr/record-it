@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icone from "./Icone";
 import {
+  amostrasDescartadas,
   compactarBaseDados,
   dispositivosEntrada,
+  escolherPasta,
   estimativaTamanho,
   infoDiretorio,
   iniciarGravacao,
@@ -40,26 +42,31 @@ function formatarTempo(totalSegundos: number): string {
   return `${dois(h)}:${dois(m)}:${dois(s)}`;
 }
 
+/** Data de hoje na hora local da emissora (nunca UTC: o
+ *  `toISOString()` dá a data em UTC e perto da meia-noite cai no
+ *  dia errado — AU-A16). */
 function hojeISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function agoraFicheiro(): string {
   const d = new Date();
   const dois = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}_` +
-    `${dois(d.getHours())}-${dois(d.getMinutes())}-${dois(d.getSeconds())}`
-  );
+  return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 }
 
-const ROTULO_FONTE: Record<Fonte, string> = {
-  loopback: "loopback",
-  entrada: "loopback",
-};
+/** No Windows, o loopback WASAPI não é exposto pelo cpal (DOC-C1):
+ * a fonte "loopback" é recusada pelo backend e escondida aqui — o
+ * caminho Windows é o botão "Gravar mix" do Play It!. Detetado pelo
+ * `userAgent` do WebView (o backend continua a ser a guarda real:
+ * mesmo que a UI seja contornada, `iniciar` recusa). */
+const E_WINDOWS: boolean =
+  typeof navigator !== "undefined" &&
+  /Windows/i.test(
+    navigator.userAgent +
+      (typeof navigator.platform === "string" ? ` ${navigator.platform}` : ""),
+  );
 
-export default function PainelGravacao() {
-  const [fonte, setFonte] = useState<Fonte>("loopback");
+export default function PainelGravacao({ podeOperar = false }: { podeOperar?: boolean }) {
+  // No Windows, a fonte por omissão é "entrada": o loopback está
+  // indisponível (DOC-C1) e a opção aparece desativada em baixo.
+  const [fonte, setFonte] = useState<Fonte>(E_WINDOWS ? "entrada" : "loopback");
   const [formato, setFormato] = useState<Formato>("mp3");
   const [bitrate, setBitrate] = useState<number>(128);
   const [corte, setCorte] = useState<number>(60);
@@ -67,11 +74,18 @@ export default function PainelGravacao() {
   const [retencao, setRetencao] = useState<number>(90);
   const [dispositivos, setDispositivos] = useState<string[]>([]);
   const [dispositivo, setDispositivo] = useState<string>("");
+  const [dispositivosCarregados, setDispositivosCarregados] =
+    useState(false);
+  const [erroDispositivos, setErroDispositivos] = useState<string | null>(
+    null,
+  );
 
   const [gravando, setGravando] = useState(false);
   const [segundos, setSegundos] = useState(0);
-  const [inicio, setInicio] = useState<string | null>(null);
   const [ficheiroAtual, setFicheiroAtual] = useState<string | null>(null);
+  // AU-N5/11e: amostras descartadas (anel cheio) durante a gravação —
+  // mostrador ao vivo, consultado de 5 em 5 s enquanto se grava.
+  const [descartadas, setDescartadas] = useState<number | null>(null);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aProcessar, setAProcessar] = useState(false);
@@ -80,11 +94,25 @@ export default function PainelGravacao() {
 
   const timerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    dispositivosEntrada()
-      .then((lista) => setDispositivos(lista))
-      .catch(() => setDispositivos([]));
-  }, []);
+  // Dispositivos de entrada SÓ quando o operador os pede (AU-A14):
+  // a enumeração NÃO corre ao abrir a app — num PC sem dispositivo
+  // de áudio ou com driver avariado, tocar no WASAPI no arranque
+  // podia fechar o programa. Carrega ao abrir o seletor ou no botão
+  // "Atualizar"; um erro aqui nunca derruba a app.
+  async function carregarDispositivos() {
+    setErroDispositivos(null);
+    try {
+      const lista = await dispositivosEntrada();
+      setDispositivos(lista);
+      setDispositivosCarregados(true);
+    } catch (e) {
+      setDispositivos([]);
+      setDispositivosCarregados(true);
+      setErroDispositivos(
+        `Não foi possível listar os dispositivos de entrada: ${String(e)} — a gravação pode continuar com o dispositivo por omissão do sistema.`,
+      );
+    }
+  }
 
   // Estimativa de tamanho do backend (confirma o cálculo local).
   useEffect(() => {
@@ -114,11 +142,32 @@ export default function PainelGravacao() {
     };
   }, [gravando]);
 
-  const nomeFicheiroPrevisto = useMemo(() => {
-    const data = inicio ? inicio.slice(0, 10) : hojeISO();
-    const hora = inicio ? inicio.slice(11).replace(/:/g, "-") : agoraFicheiro().slice(11);
-    return `${data}_${hora}_${ROTULO_FONTE[fonte]}.wav`;
-  }, [fonte, inicio]);
+  // 11e: mostrador ao vivo de amostras descartadas (AU-N5) — de 5 em
+  // 5 s enquanto se grava. Um valor > 0 é sinal de perda de áudio
+  // (o anel encheu): o operador vê-no em direto, em vez de só no
+  // resumo ao parar. Sem gravação, fica a null (não se mostra).
+  useEffect(() => {
+    if (!gravando) {
+      setDescartadas(null);
+      return;
+    }
+    let parado = false;
+    const consultar = () => {
+      amostrasDescartadas()
+        .then((n) => {
+          if (!parado) setDescartadas(n);
+        })
+        .catch(() => {
+          /* sem captura, fica o último valor */
+        });
+    };
+    consultar();
+    const id = window.setInterval(consultar, 5000);
+    return () => {
+      parado = true;
+      window.clearInterval(id);
+    };
+  }, [gravando]);
 
   async function aoIniciar() {
     setErro(null);
@@ -139,9 +188,11 @@ export default function PainelGravacao() {
       );
       setGravando(true);
       setSegundos(0);
-      setInicio(new Date().toISOString());
-      setFicheiroAtual(nomeFicheiroPrevisto);
-      setMensagem(resposta);
+      // 11d: o nome do ficheiro vem do backend (nome real, não uma
+      // previsão com o relógio do browser — corrida de 1 s do
+      // AU-N1 residual corrigida).
+      setFicheiroAtual(resposta.ficheiro);
+      setMensagem(resposta.mensagem);
     } catch (e) {
       setErro(`Não foi possível iniciar a gravação: ${String(e)}`);
     } finally {
@@ -161,6 +212,15 @@ export default function PainelGravacao() {
       setErro(`Não foi possível parar a gravação: ${String(e)}`);
     } finally {
       setAProcessar(false);
+    }
+  }
+
+  async function aoEscolherPasta() {
+    try {
+      const escolhido = await escolherPasta("Escolher a pasta base das gravações");
+      if (escolhido !== null) setPasta(escolhido);
+    } catch (e) {
+      setErro(`Não foi possível abrir o seletor de pastas: ${String(e)}`);
     }
   }
 
@@ -202,6 +262,12 @@ export default function PainelGravacao() {
   return (
     <section className="painel" aria-label="Painel de gravação">
       <h2>Gravação de censura</h2>
+      {!podeOperar && (
+        <p className="aviso">
+          Só leitura (Visitante): inicie sessão como Operador ou Admin para iniciar/parar a
+          gravação, limpar gravações antigas e compactar a base de dados.
+        </p>
+      )}
       <p className="muted">
         Grava o que foi ao ar, em cortes contínuos, para prova e auditoria
         (guia §6). O ficheiro atual fica em{" "}
@@ -235,6 +301,14 @@ export default function PainelGravacao() {
           <code>
             {pasta}/{ficheiroAtual.slice(0, 10)}/{ficheiroAtual}
           </code>
+          {descartadas !== null && (
+            <>
+              {" · "}
+              Amostras descartadas (anel cheio):{" "}
+              <strong>{descartadas}</strong>
+              {descartadas > 0 ? " — há perda de áudio, verifique a carga do PC." : " — sem perda."}
+            </>
+          )}
         </p>
       )}
 
@@ -247,9 +321,20 @@ export default function PainelGravacao() {
             disabled={gravando}
             onChange={(e) => setFonte(e.target.value as Fonte)}
           >
-            <option value="loopback">Loopback / monitor do sistema (prova do ar)</option>
+            <option value="loopback" disabled={E_WINDOWS}>
+              Loopback / monitor do sistema (prova do ar)
+              {E_WINDOWS ? " — indisponível no Windows" : ""}
+            </option>
             <option value="entrada">Entrada de áudio (microfone / linha)</option>
           </select>
+          {E_WINDOWS && (
+            <small>
+              No Windows, o loopback WASAPI não é exposto pelo cpal — a
+              fonte &ldquo;loopback&rdquo; está indisponível nesta versão.
+              Para gravar o que foi ao ar, use o botão &ldquo;Gravar
+              mix&rdquo; do Play It! (cap. 7 do manual).
+            </small>
+          )}
         </div>
 
         <div className="campo">
@@ -258,6 +343,9 @@ export default function PainelGravacao() {
             id="dispositivo"
             value={dispositivo}
             disabled={gravando}
+            onFocus={() => {
+              if (!dispositivosCarregados) void carregarDispositivos();
+            }}
             onChange={(e) => setDispositivo(e.target.value)}
           >
             <option value="">Por omissão do sistema</option>
@@ -267,6 +355,19 @@ export default function PainelGravacao() {
               </option>
             ))}
           </select>
+          <small>
+            Os dispositivos só são listados quando abre este seletor
+            (ou no botão abaixo) — a app não toca no áudio ao arrancar.{" "}
+            <button
+              type="button"
+              className="botao"
+              disabled={gravando}
+              onClick={() => void carregarDispositivos()}
+            >
+              Atualizar dispositivos
+            </button>
+          </small>
+          {erroDispositivos && <small>{erroDispositivos}</small>}
         </div>
 
         <div className="campo">
@@ -338,6 +439,16 @@ export default function PainelGravacao() {
             disabled={gravando}
             onChange={(e) => setPasta(e.target.value)}
           />
+          <small>
+            <button
+              type="button"
+              className="botao"
+              disabled={gravando}
+              onClick={() => void aoEscolherPasta()}
+            >
+              Escolher pasta…
+            </button>
+          </small>
           {infoPasta && <small>{infoPasta}</small>}
         </div>
 
@@ -362,12 +473,9 @@ export default function PainelGravacao() {
       </div>
 
       <p className="muted">
-        Nome do próximo ficheiro de prova (WAV):{" "}
-        <code>
-          {pasta}/{hojeISO()}/{nomeFicheiroPrevisto}
-        </code>
-        . O ficheiro de prova é sempre WAV, com SHA-256 no fecho; o
-        formato de entrega é uma conversão do WAV (via ffmpeg). A
+        O ficheiro de prova é sempre WAV (<code>AAAA-MM-DD_HH-MM-SS_fonte.wav</code>{" "}
+        na pasta do dia, com o nome que o backend devolve ao iniciar), com SHA-256 no
+        fecho; o formato de entrega é uma conversão do WAV (via ffmpeg). A
         gravação do mix bus interno faz-se no Play It! (botão "Gravar
         mix"); no Windows, o loopback WASAPI não é exposto pelo cpal —
         aí, grave o mix no Play It!.
@@ -378,7 +486,8 @@ export default function PainelGravacao() {
           <button
             type="button"
             className="botao botao-rec"
-            disabled={aProcessar}
+            disabled={aProcessar || !podeOperar}
+            title={podeOperar ? undefined : "Só leitura: inicie sessão como Operador ou Admin para gravar."}
             onClick={aoIniciar}
           >
             <Icone nome="record" tamanho={18} />
@@ -388,7 +497,8 @@ export default function PainelGravacao() {
           <button
             type="button"
             className="botao botao-parar"
-            disabled={aProcessar}
+            disabled={aProcessar || !podeOperar}
+            title={podeOperar ? undefined : "Só leitura: inicie sessão como Operador ou Admin para gravar."}
             onClick={aoParar}
           >
             <Icone nome="stop" tamanho={18} />
@@ -398,18 +508,26 @@ export default function PainelGravacao() {
         <button
           type="button"
           className="botao"
-          disabled={aProcessar}
+          disabled={aProcessar || !podeOperar}
           onClick={aoLimparAntigas}
-          title="Apaga os ficheiros de gravação mais antigos que a retenção definida (nunca o segmento em gravação)"
+          title={
+            podeOperar
+              ? "Apaga os ficheiros de gravação mais antigos que a retenção definida (nunca o segmento em gravação)"
+              : "Só leitura: inicie sessão como Operador ou Admin para limpar gravações."
+          }
         >
           Limpar gravações antigas agora
         </button>
         <button
           type="button"
           className="botao"
-          disabled={aProcessar}
+          disabled={aProcessar || !podeOperar}
           onClick={aoCompactar}
-          title="Compacta a base de índice das gravações (radio.db) com VACUUM + ANALYZE"
+          title={
+            podeOperar
+              ? "Compacta a base de índice das gravações (radio.db) com VACUUM + ANALYZE"
+              : "Só leitura: inicie sessão como Operador ou Admin para compactar."
+          }
         >
           Compactar base de dados
         </button>

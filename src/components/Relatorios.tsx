@@ -3,8 +3,10 @@ import Icone from "./Icone";
 import {
   calcularHash,
   descarregarTexto,
+  escolherPasta,
   gerarComprovanteCsv,
   gerarRelatorioCsv,
+  lerLogDoDiaCsv,
   relatorioAuditoriaCsvDoLog,
   relatorioEcadCsvDoLog,
   relatorioMusicasDoLog,
@@ -100,6 +102,7 @@ export default function Relatorios() {
   );
   const [hashResultado, setHashResultado] = useState<string | null>(null);
   const [logCsv, setLogCsv] = useState("");
+  const [pastaBase, setPastaBase] = useState("");
   const [ultimoRelatorioLog, setUltimoRelatorioLog] = useState<string | null>(
     null,
   );
@@ -141,7 +144,55 @@ export default function Relatorios() {
 
       <h3>Relatórios a partir do log do Play It!</h3>
       <p className="muted">
-        Cola aqui o CSV do log de execução do Play It! (comando{" "}
+        Por omissão, lê o CSV diário de hoje a partir da pasta base da
+        rádio (<code>Logs/log-AAAA-MM-DD.csv</code>, gravado pelo Play
+        It! em append). A colagem manual continua disponível como
+        alternativa — log de outro dia, ou de outra máquina.
+      </p>
+      <div className="grade-campos">
+        <div className="campo">
+          <label htmlFor="relatorios-pasta-base">Pasta base da rádio</label>
+          <input
+            id="relatorios-pasta-base"
+            type="text"
+            value={pastaBase}
+            onChange={(e) => setPastaBase(e.target.value)}
+            placeholder="~/Radio  (ex.: /home/operador/Radio)"
+          />
+          <small>
+            <button
+              type="button"
+              className="botao"
+              onClick={async () => {
+                const escolhida = await escolherPasta(
+                  "Escolher a pasta base da rádio",
+                );
+                if (escolhida) setPastaBase(escolhida);
+              }}
+            >
+              Escolher pasta…
+            </button>{" "}
+            <button
+              type="button"
+              className="botao botao-filled"
+              disabled={aProcessar || pastaBase.trim() === ""}
+              onClick={() =>
+                correr(() => lerLogDoDiaCsv(pastaBase), (texto) => {
+                  setLogCsv(texto);
+                  const linhas = texto.trim().split("\n").length - 1;
+                  setResultado(
+                    `Log de hoje lido da pasta base: ${linhas} ${linhas === 1 ? "entrada" : "entradas"}. Gere o relatório abaixo.`,
+                  );
+                })
+              }
+            >
+              Ler o log de hoje
+            </button>
+          </small>
+        </div>
+      </div>
+      <p className="muted">
+        Ou cole aqui o CSV do log de execução do Play It! (comando{" "}
         <code>motor_log_csv</code>) ou o conteúdo de{" "}
         <code>fixtures/log-exemplo.csv</code>. O relatório nasce do log
         (fonte da verdade); sem cadastro, usa os títulos/artistas do
