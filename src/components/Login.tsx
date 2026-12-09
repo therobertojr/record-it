@@ -233,6 +233,11 @@ export default function Login({ sessao, aoEntrar, aoSair }: Propriedades) {
         Entrar
       </button>
       <span className="dica">Sem login, a app funciona só em leitura (Visitante).</span>
+      <span className="dica">
+        Cada programa tem a sua base de operadores: um operador criado no Play It! ou no
+        Make It! não entra aqui. Neste programa ainda não há gestão de operadores — por
+        agora, só o Admin inicial pode iniciar sessão.
+      </span>
       {erro && <p className="problema aviso">{erro}</p>}
     </div>
   );

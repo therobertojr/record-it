@@ -17,25 +17,6 @@ import { open } from "@tauri-apps/plugin-dialog";
 // Tipos do contrato com o radio-core
 // ---------------------------------------------------------------------------
 
-/** Registo de execução musical para o relatório em CSV (a
- *  exportação `.exp` está em pausa e o comando foi removido da API,
- *  AU-M26). Os campos seguem o formato que a UI envia e o backend
- *  (`src-tauri/src/lib.rs`, `EntradaEcad`) consome. */
-export interface EcadRecord {
-  /** Data e hora de início da execução, ex.: "2026-12-08T06:05:12". */
-  data_hora: string;
-  titulo: string;
-  artista: string;
-  album: string;
-  genero: string;
-  /** Duração em segundos. */
-  duracao_segundos: number;
-  /** Código do item no acervo (ex.: código numérico do spot/música). */
-  codigo: string;
-  /** SHA-256 do ficheiro tal como estava cadastrado. */
-  sha256: string;
-}
-
 /** Um ficheiro de gravação encontrado na pasta de gravações. */
 export interface GravacaoInfo {
   nome: string;
@@ -77,36 +58,9 @@ export interface ItemLogTimeline {
   foi_ao_ar: boolean;
 }
 
-/** Uma linha do log de execução, para o comprovante de anunciante. */
-export interface LinhaComprovante {
-  data_hora: string;
-  codigo: string;
-  titulo: string;
-  cliente: string;
-  duracao_segundos: number;
-  ficheiro_gravacao: string;
-  /** Posição (timestamp) do spot dentro do ficheiro de gravação, ex.: "00:14:32". */
-  timestamp_no_ficheiro: string;
-  sha256_gravacao: string;
-}
-
 // ---------------------------------------------------------------------------
 // Comandos Tauri (definidos em src-tauri/src/lib.rs)
 // ---------------------------------------------------------------------------
-
-/** Gera o relatório em CSV (para conferência na planilha). */
-export async function gerarRelatorioCsv(
-  entradas: EcadRecord[],
-): Promise<string> {
-  return invoke<string>("gerar_relatorio_csv", { entradas });
-}
-
-/** Gera o comprovante de veiculação de um anunciante em CSV. */
-export async function gerarComprovanteCsv(
-  linhas: LinhaComprovante[],
-): Promise<string> {
-  return invoke<string>("gerar_comprovante_csv", { linhas });
-}
 
 /** Calcula o SHA-256 e o MD5 de um ficheiro (via `radio_core::track::hash_file`).
  *  Devolve `[sha256, md5]`. O SHA-256 é o hash de auditoria; o MD5

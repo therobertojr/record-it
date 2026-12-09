@@ -72,11 +72,22 @@ function rotuloTipo(tipo: string): string {
   return ROTULO_TIPO[tipo] ?? tipo;
 }
 
-export default function LinhaDoTempo() {
+/**
+ * A pasta base da rádio vem da App (H9): é pedida no primeiro
+ * arranque, fica guardada entre arranques e é a mesma dos
+ * Relatórios — antes, cada aba tinha a sua e perdia-se ao fechar
+ * a app.
+ */
+export default function LinhaDoTempo({
+  pastaBase,
+  aoMudarPastaBase,
+}: {
+  pastaBase: string;
+  aoMudarPastaBase: (pasta: string) => void;
+}) {
   const [caminhoLog, setCaminhoLog] = useState<string>("");
   const [itens, setItens] = useState<ItemLogTimeline[]>([]);
   const [pasta, setPasta] = useState<string>("Gravacoes");
-  const [pastaBase, setPastaBase] = useState<string>("");
   const [gravacoes, setGravacoes] = useState<GravacaoInfo[]>([]);
   const [selecionado, setSelecionado] = useState<ItemLogTimeline | null>(null);
   const [ficheiroAlvo, setFicheiroAlvo] = useState<GravacaoInfo | null>(null);
@@ -256,7 +267,7 @@ export default function LinhaDoTempo() {
             id="linha-pasta-base"
             type="text"
             value={pastaBase}
-            onChange={(e) => setPastaBase(e.target.value)}
+            onChange={(e) => aoMudarPastaBase(e.target.value)}
             placeholder="~/Radio  (ex.: /home/operador/Radio)"
           />
           <small>
@@ -265,7 +276,7 @@ export default function LinhaDoTempo() {
               className="botao"
               onClick={async () => {
                 const escolhida = await escolherPasta("Escolher a pasta base da rádio");
-                if (escolhida) setPastaBase(escolhida);
+                if (escolhida) aoMudarPastaBase(escolhida);
               }}
             >
               Escolher pasta…

@@ -7,12 +7,26 @@ import Login from "./components/Login";
 import SeletorTema from "./components/SeletorTema";
 import Icone, { type NomeIcone } from "./components/Icone";
 import {
+  escolherPasta,
   estaNoTauri,
   sessaoOperadorAtual,
   type SessaoInfo,
 } from "./lib/api";
 
 type Aba = "gravacao" | "linha-do-tempo" | "relatorios" | "arquivo";
+
+/** Chave da pasta base guardada em `localStorage` (H9): o mesmo
+ * padrão de persistência do tema — por app e por máquina. */
+const CHAVE_PASTA_BASE = "record-it:pasta-base";
+
+/** Pasta base guardada do arranque anterior (ou "" no primeiro). */
+function carregarPastaBaseGuardada(): string {
+  try {
+    return window.localStorage.getItem(CHAVE_PASTA_BASE) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 const ABAS: Array<{ id: Aba; rotulo: string; icone: NomeIcone }> = [
   { id: "gravacao", rotulo: "Gravação", icone: "mic" },
@@ -36,6 +50,23 @@ export default function App() {
   }, []);
   const podeOperar = sessao !== null && sessao.nivel !== "visitante";
 
+  // H9: a pasta base da rádio (log do dia e relatórios) é pedida no
+  // primeiro arranque, fica guardada entre arranques e é a mesma na
+  // Linha do Tempo e nos Relatórios — antes, cada aba tinha a sua e
+  // perdia-se ao fechar a app, sem aviso.
+  const [pastaBase, setPastaBase] = useState(carregarPastaBaseGuardada);
+  useEffect(() => {
+    try {
+      if (pastaBase.trim() === "") {
+        window.localStorage.removeItem(CHAVE_PASTA_BASE);
+      } else {
+        window.localStorage.setItem(CHAVE_PASTA_BASE, pastaBase);
+      }
+    } catch {
+      /* sem localStorage: a pasta base vale só nesta sessão */
+    }
+  }, [pastaBase]);
+
   return (
     <div className="app">
       <header className="cabecalho">
@@ -43,7 +74,9 @@ export default function App() {
           <h1>Record It! — Gravação de censura e auditoria</h1>
           <p className="muted">
             Prova do que foi ao ar: gravação contínua + log de execução +
-            relatórios ECAD e comprovante de anunciante.
+            relatórios CSV de veiculações a partir do log (com hash do
+            ficheiro). O comprovante completo de anunciante é trabalho
+            futuro.
           </p>
         </div>
         <div className="cabecalho-acoes">
@@ -58,6 +91,23 @@ export default function App() {
             A funcionar como Visitante (só leitura): inicie sessão como Operador ou Admin para
             gravar, limpar gravações antigas e compactar a base de dados. Relatórios e Arquivo
             continuam disponíveis.
+          </p>
+        )}
+        {pastaBase.trim() === "" && (
+          <p className="aviso">
+            Primeiro arranque: escolha a pasta base da rádio para ler o log do dia e gerar
+            relatórios — sem ela, a Linha do Tempo e os Relatórios não têm de onde ler o log.
+            A escolha fica guardada para os próximos arranques.{" "}
+            <button
+              type="button"
+              className="botao"
+              onClick={async () => {
+                const escolhida = await escolherPasta("Escolher a pasta base da rádio");
+                if (escolhida) setPastaBase(escolhida);
+              }}
+            >
+              Escolher pasta base…
+            </button>
           </p>
         )}
       </header>
@@ -87,8 +137,12 @@ export default function App() {
         ) : (
           <>
             {aba === "gravacao" && <PainelGravacao podeOperar={podeOperar} />}
-            {aba === "linha-do-tempo" && <LinhaDoTempo />}
-            {aba === "relatorios" && <Relatorios />}
+            {aba === "linha-do-tempo" && (
+              <LinhaDoTempo pastaBase={pastaBase} aoMudarPastaBase={setPastaBase} />
+            )}
+            {aba === "relatorios" && (
+              <Relatorios pastaBase={pastaBase} aoMudarPastaBase={setPastaBase} />
+            )}
             {aba === "arquivo" && <ArquivoGravacoes />}
           </>
         )}
@@ -101,8 +155,10 @@ export default function App() {
         </p>
         <p>
           O relatório nasce do log de execução do Play It! (fonte da
-          verdade), cruzado com o cadastro (ID3 + SHA-256) e com a gravação
-          (prova em áudio com timestamp). Ver{" "}
+          verdade), cruzado com o cadastro (ID3 + SHA-256). Nenhum
+          relatório desta versão cruza o log com a gravação: o
+          comprovante completo (cliente + ficheiro de gravação +
+          timestamp) é trabalho futuro. Ver{" "}
           <code>docs/RELATORIOS.md</code>.
         </p>
       </footer>

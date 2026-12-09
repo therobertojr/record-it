@@ -4,15 +4,11 @@ import {
   calcularHash,
   descarregarTexto,
   escolherPasta,
-  gerarComprovanteCsv,
-  gerarRelatorioCsv,
   lerLogDoDiaCsv,
   relatorioAuditoriaCsvDoLog,
   relatorioEcadCsvDoLog,
   relatorioMusicasDoLog,
   relatorioSpotsDoLog,
-  type EcadRecord,
-  type LinhaComprovante,
 } from "../lib/api";
 
 /**
@@ -24,9 +20,17 @@ import {
  *   última veiculação e a lista de horários. É o relatório de
  *   auditoria da emissora (decisão de 08/12/2026).
  * - Relatórios por execução em CSV (músicas, spots): uma linha por
- *   veiculação, para conferência na planilha.
- * - Comprovante de anunciante (CSV): cliente, spot, data/hora de cada
- *   veiculação, ficheiro de gravação + timestamp dentro do ficheiro.
+ *   veiculação, para conferência na planilha. O relatório de spots
+ *   ("Spots veiculados (CSV)") prova as veiculações com o hash do
+ *   ficheiro — mas NÃO tem cliente nem ficheiro de gravação.
+ *
+ * O comprovante de anunciante completo (cliente + ficheiro de
+ * gravação + timestamp + SHA-256 da gravação) é TRABALHO FUTURO:
+ * exige cruzar o log com os contratos e com as gravações, e o log
+ * ainda não tem cliente nem ficheiro de gravação (C1/C11, bateria
+ * v0.2.0-beta.1). Os botões que geravam CSV a partir de dados de
+ * exemplo inventados foram REMOVIDOS — nenhum relatório desta tela
+ * inventa dados. Ver o manual §15.3.
  *
  * A exportação `.exp` está **em pausa** por decisão da emissora
  * (08/12/2026) e não aparece nesta tela: o relatório de auditoria é
@@ -34,75 +38,30 @@ import {
  * no `radio-core` para o dia em que a emissora voltar a precisar
  * dele — ver `docs/RELATORIOS.md`.
  *
- * Os dados de exemplo abaixo são os mesmos de `fixtures/log-exemplo.csv`.
- * No v1, vêm do log de execução do Play It! (`PlayLog` do radio-core).
+ * Todos os relatórios desta tela nascem do log de execução do Play
+ * It! (`PlayLog` do radio-core): sem log, não há relatório.
  */
 
-// Dados de exemplo — espelham fixtures/log-exemplo.csv (SHA-256 fictícios).
-const ECAD_EXEMPLO: EcadRecord[] = [
-  {
-    data_hora: "2026-12-08T06:01:08",
-    titulo: "Exemplo de música — Artista Exemplo",
-    artista: "Artista Exemplo",
-    album: "Álbum Exemplo",
-    genero: "Sertanejo",
-    duracao_segundos: 214,
-    codigo: "1234",
-    sha256:
-      "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  },
-  {
-    data_hora: "2026-12-08T06:04:42",
-    titulo: "Outra música de exemplo",
-    artista: "Cantora Exemplo",
-    album: "Álbum Exemplo 2",
-    genero: "MPB",
-    duracao_segundos: 198,
-    codigo: "0871",
-    sha256:
-      "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
-  },
-];
-
-const COMPROVANTE_EXEMPLO: LinhaComprovante[] = [
-  {
-    data_hora: "2026-12-08T06:00:08",
-    codigo: "0055",
-    titulo: "Spot — Supermercado Bom Preço",
-    cliente: "Supermercado Bom Preço",
-    duracao_segundos: 30,
-    ficheiro_gravacao: "2026-12-08_06-00-00_mix.mp3",
-    timestamp_no_ficheiro: "00:00:08",
-    sha256_gravacao:
-      "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
-  },
-  {
-    data_hora: "2026-12-08T06:00:38",
-    codigo: "0023",
-    titulo: "Spot — Farmácia Central",
-    cliente: "Farmácia Central",
-    duracao_segundos: 30,
-    ficheiro_gravacao: "2026-12-08_06-00-00_mix.mp3",
-    timestamp_no_ficheiro: "00:00:38",
-    sha256_gravacao:
-      "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
-  },
-];
-
-export default function Relatorios() {
+/**
+ * A pasta base da rádio vem da App (H9): é pedida no primeiro
+ * arranque, fica guardada entre arranques e é a mesma da Linha do
+ * Tempo — antes, cada aba tinha a sua e perdia-se ao fechar a app.
+ */
+export default function Relatorios({
+  pastaBase,
+  aoMudarPastaBase,
+}: {
+  pastaBase: string;
+  aoMudarPastaBase: (pasta: string) => void;
+}) {
   const [resultado, setResultado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aProcessar, setAProcessar] = useState(false);
-  const [ultimoCsv, setUltimoCsv] = useState<string | null>(null);
-  const [ultimoComprovante, setUltimoComprovante] = useState<string | null>(
-    null,
-  );
   const [caminhoHash, setCaminhoHash] = useState(
     "Gravacoes/2026-12-08/2026-12-08_06-00-00_mix.mp3",
   );
   const [hashResultado, setHashResultado] = useState<string | null>(null);
   const [logCsv, setLogCsv] = useState("");
-  const [pastaBase, setPastaBase] = useState("");
   const [ultimoRelatorioLog, setUltimoRelatorioLog] = useState<string | null>(
     null,
   );
@@ -127,10 +86,11 @@ export default function Relatorios() {
       <h2>Relatórios</h2>
       <p className="muted">
         Todos os relatórios nascem do log de execução do Play It! (fonte da
-        verdade), cruzado com o cadastro (ID3 + SHA-256) e com a gravação.
+        verdade), cruzado com o cadastro (ID3 + SHA-256). Nenhum
+        relatório desta versão cruza o log com a gravação.
         A secção "Relatórios a partir do log do Play It!" lê o CSV do log
-        diretamente; as secções abaixo usam os dados de exemplo (
-        <code>fixtures/log-exemplo.csv</code>) para demonstração.
+        diretamente. Nada nesta tela inventa dados: sem log, não há
+        relatório.
       </p>
 
       <div className="aviso">
@@ -156,7 +116,7 @@ export default function Relatorios() {
             id="relatorios-pasta-base"
             type="text"
             value={pastaBase}
-            onChange={(e) => setPastaBase(e.target.value)}
+            onChange={(e) => aoMudarPastaBase(e.target.value)}
             placeholder="~/Radio  (ex.: /home/operador/Radio)"
           />
           <small>
@@ -167,7 +127,7 @@ export default function Relatorios() {
                 const escolhida = await escolherPasta(
                   "Escolher a pasta base da rádio",
                 );
-                if (escolhida) setPastaBase(escolhida);
+                if (escolhida) aoMudarPastaBase(escolhida);
               }}
             >
               Escolher pasta…
@@ -254,7 +214,7 @@ export default function Relatorios() {
             })
           }
         >
-          Spots (comprovante, CSV)
+          Spots veiculados (CSV)
         </button>
         <button
           type="button"
@@ -290,91 +250,21 @@ export default function Relatorios() {
         )}
       </div>
 
-      <h3>Execução musical — dados de exemplo (CSV)</h3>
+      <h3>Comprovante de anunciante — trabalho futuro</h3>
       <p className="muted">
-        Os mesmos dados de exemplo de <code>fixtures/log-exemplo.csv</code>,
-        para conferir o formato do CSV na planilha.
+        O comprovante completo (cliente + ficheiro de gravação +
+        timestamp dentro do ficheiro + SHA-256 da gravação) ainda não
+        existe: exige cruzar o log de execução com os contratos e com
+        as gravações, e o log ainda não tem cliente nem ficheiro de
+        gravação. O relatório <strong>"Spots veiculados (CSV)"</strong>{" "}
+        acima prova as veiculações com o hash do ficheiro — mas sem
+        cliente, por isso não é um comprovante para enviar ao
+        anunciante. Ver o manual §15.3.
       </p>
-      <div className="linha-botoes">
-        <button
-          type="button"
-          className="botao"
-          disabled={aProcessar}
-          onClick={() =>
-            correr(() => gerarRelatorioCsv(ECAD_EXEMPLO), (texto) => {
-              setUltimoCsv(texto);
-              setResultado(
-                `Relatório em CSV gerado com ${ECAD_EXEMPLO.length} registos:\n\n${texto}`,
-              );
-            })
-          }
-        >
-          Gerar CSV (conferência)
-        </button>
-        {ultimoCsv && (
-          <button
-            type="button"
-            className="botao"
-            onClick={() =>
-              descarregarTexto(
-                "relatorio-exemplo.csv",
-                ultimoCsv,
-                "text/csv;charset=utf-8",
-              )
-            }
-          >
-            <Icone nome="download" tamanho={18} />
-            Descarregar .csv
-          </button>
-        )}
-      </div>
-
-      <h3>Veiculação de spots — comprovante de anunciante</h3>
       <p className="muted">
-        Indica o ficheiro de gravação e o timestamp exato de cada
-        veiculação, com o SHA-256 da gravação, para o anunciante poder
-        verificar o ficheiro recebido.
-      </p>
-      <div className="linha-botoes">
-        <button
-          type="button"
-          className="botao botao-filled"
-          disabled={aProcessar}
-          onClick={() =>
-            correr(
-              () => gerarComprovanteCsv(COMPROVANTE_EXEMPLO),
-              (texto) => {
-                setUltimoComprovante(texto);
-                setResultado(
-                  `Comprovante gerado com ${COMPROVANTE_EXEMPLO.length} veiculações:\n\n${texto}`,
-                );
-              },
-            )
-          }
-        >
-          Gerar comprovante (CSV)
-        </button>
-        {ultimoComprovante && (
-          <button
-            type="button"
-            className="botao"
-            onClick={() =>
-              descarregarTexto(
-                "comprovante-2026-12-08.csv",
-                ultimoComprovante,
-                "text/csv;charset=utf-8",
-              )
-            }
-          >
-            <Icone nome="download" tamanho={18} />
-            Descarregar comprovante .csv
-          </button>
-        )}
-      </div>
-      <p className="muted">
-        TODO: comprovante em PDF — a geração de PDF (biblioteca e layout)
-        ainda está por decidir; o CSV já cobre o conteúdo completo do
-        comprovante. Ver <code>docs/RELATORIOS.md</code>.
+        Comprovante em PDF — também por fazer: falta decidir a
+        biblioteca de geração de PDF e o layout do documento. Ver{" "}
+        <code>docs/RELATORIOS.md</code>.
       </p>
 
       <h3>Auditoria de ficheiro — SHA-256 + MD5</h3>

@@ -46,8 +46,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::Manager;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::Manager;
 
 pub mod arquivo;
 pub mod captura;
@@ -88,36 +88,6 @@ pub struct ConfigGravacao {
     /// Pasta base; os ficheiros vão para `<pasta>/YYYY-MM-DD/`.
     pub pasta: String,
     pub retencao_dias: u32,
-}
-
-/// Uma entrada de relatório ECAD tal como a UI a envia (campos em
-/// português). Usada só pelo relatório em CSV (`gerar_relatorio_csv`):
-/// a exportação `.exp` está em pausa e o comando foi removido da API
-/// (AU-M26) — estes campos NÃO são convertidos para o `EcadRecord`
-/// do radio-core nesta fatia.
-#[derive(Debug, Clone, Deserialize)]
-pub struct EntradaEcad {
-    pub data_hora: String,
-    pub titulo: String,
-    pub artista: String,
-    pub album: String,
-    pub genero: String,
-    pub duracao_segundos: u64,
-    pub codigo: String,
-    pub sha256: String,
-}
-
-/// Uma linha do comprovante de veiculação de um anunciante.
-#[derive(Debug, Clone, Deserialize)]
-pub struct LinhaComprovante {
-    pub data_hora: String,
-    pub codigo: String,
-    pub titulo: String,
-    pub cliente: String,
-    pub duracao_segundos: u64,
-    pub ficheiro_gravacao: String,
-    pub timestamp_no_ficheiro: String,
-    pub sha256_gravacao: String,
 }
 
 /// Estado de uma sessão de gravação em curso (captura real, ver
@@ -452,11 +422,7 @@ fn nome_ficheiro_gravacao(inicio_epoch_s: u64, fonte: &str, formato: &str) -> St
 /// Escapa `\r` tal como `csv_escape` do radio-core (AU-M28): um `\r`
 /// num título ou nome de ficheiro partia a linha do CSV.
 fn csv_campo(valor: &str) -> String {
-    if valor.contains(',')
-        || valor.contains('"')
-        || valor.contains('\n')
-        || valor.contains('\r')
-    {
+    if valor.contains(',') || valor.contains('"') || valor.contains('\n') || valor.contains('\r') {
         format!("\"{}\"", valor.replace('"', "\"\""))
     } else {
         valor.to_string()
@@ -471,53 +437,6 @@ fn caminho_gravacoes_do_dia(config: &ConfigGravacao, inicio_epoch_s: u64) -> Pat
 // ---------------------------------------------------------------------------
 // Comandos Tauri
 // ---------------------------------------------------------------------------
-
-/// Gera o mesmo relatório em CSV, para conferência na planilha.
-/// (CSV gerado localmente, em Rust puro — não passa pelo layout `.exp`.)
-#[tauri::command]
-fn gerar_relatorio_csv(entradas: Vec<EntradaEcad>) -> Result<String, String> {
-    let mut saida =
-        String::from("data_hora,codigo,titulo,artista,album,genero,duracao_segundos,sha256\n");
-    for e in &entradas {
-        saida.push_str(&format!(
-            "{},{},{},{},{},{},{},{}\n",
-            csv_campo(&e.data_hora),
-            csv_campo(&e.codigo),
-            csv_campo(&e.titulo),
-            csv_campo(&e.artista),
-            csv_campo(&e.album),
-            csv_campo(&e.genero),
-            e.duracao_segundos,
-            csv_campo(&e.sha256),
-        ));
-    }
-    Ok(saida)
-}
-
-/// Gera o comprovante de veiculação de um anunciante em CSV: cliente,
-/// spot (código + título), data/hora de cada veiculação, duração,
-/// ficheiro de gravação correspondente + timestamp dentro do ficheiro
-/// e SHA-256 da gravação (para o anunciante verificar o ficheiro).
-#[tauri::command]
-fn gerar_comprovante_csv(linhas: Vec<LinhaComprovante>) -> Result<String, String> {
-    let mut saida = String::from(
-        "data_hora,codigo,titulo,cliente,duracao_segundos,ficheiro_gravacao,timestamp_no_ficheiro,sha256_gravacao\n",
-    );
-    for l in &linhas {
-        saida.push_str(&format!(
-            "{},{},{},{},{},{},{},{}\n",
-            csv_campo(&l.data_hora),
-            csv_campo(&l.codigo),
-            csv_campo(&l.titulo),
-            csv_campo(&l.cliente),
-            l.duracao_segundos,
-            csv_campo(&l.ficheiro_gravacao),
-            csv_campo(&l.timestamp_no_ficheiro),
-            csv_campo(&l.sha256_gravacao),
-        ));
-    }
-    Ok(saida)
-}
 
 /// Calcula o SHA-256 e o MD5 de um ficheiro, via
 /// `radio_core::track::hash_file`.
@@ -970,7 +889,10 @@ fn compactar_base_dados_cmd_interno(pasta: String, estado: &EstadoApp) -> Result
 }
 
 #[tauri::command]
-fn compactar_base_dados_cmd(pasta: String, estado: tauri::State<EstadoApp>) -> Result<String, String> {
+fn compactar_base_dados_cmd(
+    pasta: String,
+    estado: tauri::State<EstadoApp>,
+) -> Result<String, String> {
     compactar_base_dados_cmd_interno(pasta, &estado)
 }
 
@@ -1230,8 +1152,6 @@ pub fn run() {
             sessao_operador_atual,
             terminar_sessao_operador,
             alterar_senha_operador,
-            gerar_relatorio_csv,
-            gerar_comprovante_csv,
             calcular_hash,
             listar_gravacoes,
             listar_gravacoes_recursivo,
@@ -1314,12 +1234,33 @@ mod tests {
         assert_eq!(csv_campo("a\nb"), "\"a\nb\"");
     }
 
+    /// C1/C11 (bateria v0.2.0-beta.1): o relatório real de spots
+    /// nasce SÓ do log — sem dados de exemplo inventados. Com um
+    /// log vazio, só o cabeçalho; com uma veiculação real, a linha
+    /// traz o código/título/hash do log. Os comandos que geravam CSV
+    /// a partir de dados colados (`gerar_relatorio_csv`,
+    /// `gerar_comprovante_csv`) foram removidos: nada nesta app gera
+    /// um "comprovante" com cliente sem dados reais.
     #[test]
-    fn gerar_relatorio_csv_vazio_so_tem_cabecalho() {
-        let csv = gerar_relatorio_csv(Vec::new()).expect("CSV vazio");
-        assert!(csv
-            .starts_with("data_hora,codigo,titulo,artista,album,genero,duracao_segundos,sha256\n"));
-        assert_eq!(csv.lines().count(), 1);
+    fn relatorio_spots_do_log_so_dados_reais_sem_exemplo() {
+        let cabecalho = "started_at,codigo,titulo,duracao_ms,sha256_quando_tocou,divergencia\n";
+        // Log vazio: só o cabeçalho, nenhuma linha inventada.
+        let vazio = "started_at,ended_at,track_code,title_snapshot,artist_snapshot,sha256_snapshot,item_type,origin,operator,aired,cut_reason\n".to_string();
+        let csv = relatorio_spots_do_log(vazio).expect("CSV do log vazio");
+        assert_eq!(csv, cabecalho);
+        assert!(!csv.contains("Bom Preço"), "o CSV inventou dados: {csv}");
+        // Uma veiculação real de um spot: a linha é a do log.
+        let log = "started_at,ended_at,track_code,title_snapshot,artist_snapshot,sha256_snapshot,item_type,origin,operator,aired,cut_reason\n\
+             2026-12-08T06:00:08-03:00,2026-12-08T06:00:38-03:00,55,Spot 0055,,,comercial,programado,operador,true,\n".to_string();
+        let csv = relatorio_spots_do_log(log).expect("CSV do log real");
+        assert!(csv.starts_with(cabecalho), "csv: {csv}");
+        assert!(csv.contains("55"), "csv: {csv}");
+        assert!(csv.contains("Spot 0055"), "csv: {csv}");
+        // O relatório real NÃO tem cliente nem ficheiro de gravação:
+        // não promete o comprovante completo (ver manual §15.3).
+        assert!(!csv.contains("cliente"), "csv: {csv}");
+        assert!(!csv.contains("ficheiro_gravacao"), "csv: {csv}");
+        assert_eq!(csv.lines().count(), 2);
     }
 
     #[test]
@@ -1336,15 +1277,16 @@ mod tests {
              2026-12-08T06:08:00-03:00,2026-12-08T06:08:30-03:00,55,Spot 0055,,,comercial,programado,operador,true,\n",
         )
         .unwrap();
-        let itens = ler_log_execucao(caminho.to_string_lossy().into_owned())
-            .expect("ler o log");
+        let itens = ler_log_execucao(caminho.to_string_lossy().into_owned()).expect("ler o log");
         assert_eq!(itens.len(), 2);
         assert_eq!(itens[0].titulo, "Musica FM");
         assert_eq!(itens[0].codigo.as_deref(), Some("1234"));
         assert_eq!(itens[0].tipo, "musica");
         assert!(itens[0].foi_ao_ar);
         assert_eq!(itens[1].tipo, "comercial");
-        assert!(ler_log_execucao(dir.join("inexistente.csv").to_string_lossy().into_owned()).is_err());
+        assert!(
+            ler_log_execucao(dir.join("inexistente.csv").to_string_lossy().into_owned()).is_err()
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1423,7 +1365,10 @@ mod tests {
         };
         let erro = iniciar_sessao(config, None, &estado)
             .expect_err("2.ª gravação com sessão ativa devia ser recusada");
-        assert!(erro.contains("Já existe uma gravação em curso"), "erro: {erro}");
+        assert!(
+            erro.contains("Já existe uma gravação em curso"),
+            "erro: {erro}"
+        );
         assert!(
             velho.exists(),
             "o ficheiro antigo não pode ser apagado por uma tentativa recusada"
@@ -1591,12 +1536,7 @@ mod tests {
     #[test]
     fn sem_sessao_arranca_como_visitante_e_lista_o_admin() {
         let estado = EstadoApp::em_memoria();
-        assert!(estado
-            .sessao_operador
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_none());
+        assert!(estado.sessao_operador.lock().unwrap().as_ref().is_none());
         let lista = listar_operadores_login_interno(&estado).unwrap();
         assert_eq!(lista.len(), 1);
         assert_eq!(lista[0].nome, NOME_ADMIN_INICIAL);
@@ -1635,12 +1575,7 @@ mod tests {
         if let Ok(mut s) = estado.sessao_operador.lock() {
             *s = None;
         }
-        assert!(estado
-            .sessao_operador
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_none());
+        assert!(estado.sessao_operador.lock().unwrap().as_ref().is_none());
         assert!(iniciar_sessao_operador_interno(
             NOME_ADMIN_INICIAL.to_string(),
             "senha-definitiva".to_string(),
@@ -1674,7 +1609,9 @@ mod tests {
             &estado,
         )
         .unwrap();
-        assert!(exigir_permissao(&estado, Permissao::ControlarGravacao, "iniciar a gravação").is_ok());
+        assert!(
+            exigir_permissao(&estado, Permissao::ControlarGravacao, "iniciar a gravação").is_ok()
+        );
         assert!(exigir_operador_ou_admin(&estado, "gerir operadores").is_ok());
     }
 
@@ -1699,9 +1636,7 @@ mod tests {
         };
         // AU-N4: garantir que a pasta não existe antes da tentativa
         // (uma corrida anterior, sem a correção, podia tê-la criado).
-        let _ = fs::remove_dir_all(
-            std::env::temp_dir().join("record_it_teste_login_sem_sessao"),
-        );
+        let _ = fs::remove_dir_all(std::env::temp_dir().join("record_it_teste_login_sem_sessao"));
         let erro = iniciar_sessao(config.clone(), None, &estado).unwrap_err();
         assert!(erro.contains("Sem sessão"), "erro: {erro}");
         assert!(erro.contains("Visitante"), "erro: {erro}");
@@ -1718,13 +1653,16 @@ mod tests {
         let dir = std::env::temp_dir().join("record_it_teste_login_limpar");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let erro =
-            limpar_gravacoes_antigas_cmd_interno(dir.to_string_lossy().into_owned(), 90, None, &estado)
-                .unwrap_err();
+        let erro = limpar_gravacoes_antigas_cmd_interno(
+            dir.to_string_lossy().into_owned(),
+            90,
+            None,
+            &estado,
+        )
+        .unwrap_err();
         assert!(erro.contains("Sem sessão"), "erro: {erro}");
-        let erro =
-            compactar_base_dados_cmd_interno(dir.to_string_lossy().into_owned(), &estado)
-                .unwrap_err();
+        let erro = compactar_base_dados_cmd_interno(dir.to_string_lossy().into_owned(), &estado)
+            .unwrap_err();
         assert!(erro.contains("Sem sessão"), "erro: {erro}");
 
         // Visitante: também recusado, com o nome na mensagem.
@@ -1755,7 +1693,12 @@ mod tests {
         // derruba o processo de testes — runs #5/#6 do CI).
         #[cfg(target_os = "windows")]
         {
-            assert!(exigir_permissao(&operador, Permissao::ControlarGravacao, "iniciar a gravação").is_ok());
+            assert!(exigir_permissao(
+                &operador,
+                Permissao::ControlarGravacao,
+                "iniciar a gravação"
+            )
+            .is_ok());
             return;
         }
         let erro = iniciar_sessao(config2, None, &operador).unwrap_err();
