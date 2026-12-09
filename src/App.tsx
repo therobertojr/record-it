@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PainelGravacao from "./components/PainelGravacao";
 import LinhaDoTempo from "./components/LinhaDoTempo";
 import Relatorios from "./components/Relatorios";
 import ArquivoGravacoes from "./components/ArquivoGravacoes";
+import Login from "./components/Login";
 import SeletorTema from "./components/SeletorTema";
 import Icone, { type NomeIcone } from "./components/Icone";
+import {
+  estaNoTauri,
+  sessaoOperadorAtual,
+  type SessaoInfo,
+} from "./lib/api";
 
 type Aba = "gravacao" | "linha-do-tempo" | "relatorios" | "arquivo";
 
@@ -17,6 +23,18 @@ const ABAS: Array<{ id: Aba; rotulo: string; icone: NomeIcone }> = [
 
 export default function App() {
   const [aba, setAba] = useState<Aba>("gravacao");
+
+  // Login de operadores (item 0.4, AU-C3/AU-A1): a app arranca em
+  // modo "sem operador" (sessão `null` = Visitante, só leitura —
+  // relatórios e Arquivo). A sessão NÃO persiste entre arranques.
+  const [sessao, setSessao] = useState<SessaoInfo | null>(null);
+  useEffect(() => {
+    if (!estaNoTauri()) return;
+    sessaoOperadorAtual()
+      .then((s) => setSessao(s))
+      .catch(() => setSessao(null));
+  }, []);
+  const podeOperar = sessao !== null && sessao.nivel !== "visitante";
 
   return (
     <div className="app">
@@ -34,6 +52,14 @@ export default function App() {
             <span className="bolinha" aria-hidden="true" /> REC • OFFLINE
           </span>
         </div>
+        <Login sessao={sessao} aoEntrar={setSessao} aoSair={() => setSessao(null)} />
+        {!sessao && estaNoTauri() && (
+          <p className="aviso">
+            A funcionar como Visitante (só leitura): inicie sessão como Operador ou Admin para
+            gravar, limpar gravações antigas e compactar a base de dados. Relatórios e Arquivo
+            continuam disponíveis.
+          </p>
+        )}
       </header>
 
       <nav className="abas" role="tablist" aria-label="Secções do Record It!">
@@ -53,10 +79,19 @@ export default function App() {
       </nav>
 
       <main>
-        {aba === "gravacao" && <PainelGravacao />}
-        {aba === "linha-do-tempo" && <LinhaDoTempo />}
-        {aba === "relatorios" && <Relatorios />}
-        {aba === "arquivo" && <ArquivoGravacoes />}
+        {sessao?.trocarSenha ? (
+          <p className="aviso">
+            Troque a senha temporária no painel de login, acima, antes de operar. A gravação e a
+            gestão ficam bloqueadas enquanto a senha não for trocada.
+          </p>
+        ) : (
+          <>
+            {aba === "gravacao" && <PainelGravacao podeOperar={podeOperar} />}
+            {aba === "linha-do-tempo" && <LinhaDoTempo />}
+            {aba === "relatorios" && <Relatorios />}
+            {aba === "arquivo" && <ArquivoGravacoes />}
+          </>
+        )}
       </main>
 
       <footer className="rodape muted">

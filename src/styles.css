@@ -866,3 +866,44 @@ button {
 :root[data-tema="alto-contraste"] .editor-cores {
   box-shadow: none;
 }
+
+/* Login de operadores (item 0.4, AU-C3/AU-A1). */
+.sessao-login,
+.sessao-ativa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+}
+
+.sessao-login label,
+.troca-senha label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.painel-login {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-top: 0.75rem;
+}
+
+.painel-login label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.troca-senha {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px;
+}
