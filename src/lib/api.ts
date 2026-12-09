@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 
 /**
  * Camada de acesso aos comandos Tauri do Record It!.
@@ -8,10 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
  * (Rust puro) e é alcançada através destes comandos — nunca na UI.
  *
  * Os tipos abaixo espelham os tipos do `radio-core` que o contrato
- * define. ATENÇÃO — TODO (a confirmar quando o `radio-core` ficar
- * estável): os nomes e os campos em snake_case de `EcadRecord`
- * (e de `PlayLogEntry`) têm de ser conferidos com a definição real
- * do crate `radio_core`. Se algum campo divergir, é só aqui (e no
+ * define. Se algum campo divergir, é só aqui (e no
  * `src-tauri/src/lib.rs`) que se ajusta — a UI não muda.
  */
 
@@ -19,12 +17,10 @@ import { invoke } from "@tauri-apps/api/core";
 // Tipos do contrato com o radio-core
 // ---------------------------------------------------------------------------
 
-/** Registo de execução musical para o relatório ECAD.
- *  Corresponde, depois de convertido no backend, a
- *  `radio_core::ecad::EcadRecord` (`title`, `artist`, `duration_ms`,
- *  `album`). O backend (`src-tauri/src/lib.rs`, `EntradaEcad` /
- *  `para_ecad_record`) faz essa conversão — a UI envia os campos em
- *  português abaixo e não muda. */
+/** Registo de execução musical para o relatório em CSV (a
+ *  exportação `.exp` está em pausa e o comando foi removido da API,
+ *  AU-M26). Os campos seguem o formato que a UI envia e o backend
+ *  (`src-tauri/src/lib.rs`, `EntradaEcad`) consome. */
 export interface EcadRecord {
   /** Data e hora de início da execução, ex.: "2026-12-08T06:05:12". */
   data_hora: string;
@@ -50,8 +46,10 @@ export interface GravacaoInfo {
 
 /** Configuração de uma sessão de gravação (guia §6.2). */
 export interface ConfigGravacao {
-  /** "loopback" (monitor do SO) | "entrada" (microfone/linha).
-   *  O mix bus interno grava-se no Play It! (motor_gravar_mix). */
+  /** "loopback" (monitor do SO, só no Linux — no Windows é recusado,
+   *  DOC-C1: o cpal não expõe o loopback WASAPI) | "entrada"
+   *  (microfone/linha). O mix bus interno grava-se no Play It!
+   *  (motor_gravar_mix). */
   fonte: string;
   /** "wav" | "mp3" | "aac" | "opus" — formato de entrega; o ficheiro
    *  de prova é sempre WAV (com SHA-256 no fecho). */
@@ -64,6 +62,19 @@ export interface ConfigGravacao {
   pasta: string;
   /** Retenção em dias; gravações mais antigas são apagadas automaticamente. */
   retencao_dias: number;
+}
+
+/** Uma entrada do log de execução do Play It!, para a Linha do
+ *  Tempo (AU-M25). `started_at` vem em ISO 8601 na hora da emissora
+ *  (ex.: "2026-12-08T06:05:00-03:00"). */
+export interface ItemLogTimeline {
+  started_at: string;
+  ended_at: string | null;
+  codigo: string | null;
+  titulo: string;
+  artista: string;
+  tipo: string;
+  foi_ao_ar: boolean;
 }
 
 /** Uma linha do log de execução, para o comprovante de anunciante. */
@@ -83,17 +94,7 @@ export interface LinhaComprovante {
 // Comandos Tauri (definidos em src-tauri/src/lib.rs)
 // ---------------------------------------------------------------------------
 
-/** Gera o relatório `.exp` a partir dos registos de execução.
- *  EM PAUSA — não é chamado pela UI (decisão da emissora, 08/12/2026).
- *  O backend valida cada registo com `validate_ecad_record` e gera
- *  cada linha com `to_exp_line` (radio-core). */
-export async function gerarRelatorioEcad(
-  entradas: EcadRecord[],
-): Promise<string> {
-  return invoke<string>("gerar_relatorio_ecad", { entradas });
-}
-
-/** Gera o mesmo relatório em CSV (para conferência na planilha). */
+/** Gera o relatório em CSV (para conferência na planilha). */
 export async function gerarRelatorioCsv(
   entradas: EcadRecord[],
 ): Promise<string> {
@@ -125,13 +126,21 @@ export async function listarGravacoes(pasta: string): Promise<GravacaoInfo[]> {
  * Inicia a gravação a partir de um dispositivo de entrada do SO.
  * `dispositivo` é o nome do dispositivo (null = por omissão).
  * A captura é real (cpal + Gravador do radio-core); o ficheiro de
- * prova é WAV, com SHA-256 no fecho.
+ * prova é WAV, com SHA-256 no fecho. Devolve a mensagem para o
+ * operador E o nome real do ficheiro que a gravação vai escrever
+ * (o backend calcula-o — antes a UI previa-o com o relógio do
+ * browser, com a corrida de 1 s do AU-N1 residual).
  */
+export interface InicioGravacao {
+  mensagem: string;
+  ficheiro: string;
+}
+
 export async function iniciarGravacao(
   config: ConfigGravacao,
   dispositivo: string | null,
-): Promise<string> {
-  return invoke<string>("iniciar_gravacao", { config, dispositivo });
+): Promise<InicioGravacao> {
+  return invoke<InicioGravacao>("iniciar_gravacao", { config, dispositivo });
 }
 
 /** Para a gravação e devolve um resumo da sessão (segmentos + SHA-256). */
@@ -142,6 +151,12 @@ export async function pararGravacao(): Promise<string> {
 /** Dispositivos de entrada disponíveis (nomes do cpal). */
 export async function dispositivosEntrada(): Promise<string[]> {
   return invoke<string[]>("dispositivos_entrada");
+}
+
+/** Amostras descartadas pela captura em curso por o anel estar cheio
+ *  (AU-A15, AU-N5). Sem gravação em curso, devolve 0. */
+export async function amostrasDescartadas(): Promise<number> {
+  return invoke<number>("amostras_descartadas");
 }
 
 /** Lista as gravações de uma pasta base, recursivamente (inclui as pastas por dia). */
@@ -216,9 +231,136 @@ export async function relatorioAuditoriaCsvDoLog(
   return invoke<string>("relatorio_auditoria_csv_do_log", { logCsv });
 }
 
+/** Lê o log de execução do Play It! a partir de um ficheiro CSV
+ *  (Linha do Tempo, AU-M25). */
+export async function lerLogExecucao(
+  caminho: string,
+): Promise<ItemLogTimeline[]> {
+  return invoke<ItemLogTimeline[]>("ler_log_execucao", { caminho });
+}
+
+/** Lê o log de execução do Play It! de HOJE a partir da pasta base
+ *  (A3): o CSV diário `<base>/Logs/log-AAAA-MM-DD.csv`, sem colar
+ *  manual. Erro quando o ficheiro ainda não existe. */
+export async function lerLogDoDiaCsv(pastaBase: string): Promise<string> {
+  return invoke<string>("ler_log_do_dia_csv", { pastaBase });
+}
+
+/** Lê o log de execução do Play It! de HOJE a partir da pasta base
+ *  (A3), já convertido nas entradas da Linha do Tempo. */
+export async function lerLogDoDia(
+  pastaBase: string,
+): Promise<ItemLogTimeline[]> {
+  return invoke<ItemLogTimeline[]>("ler_log_do_dia", { pastaBase });
+}
+
+// ---------------------------------------------------------------------------
+// Seletor nativo de ficheiro/pasta (AU-A3)
+// ---------------------------------------------------------------------------
+
+/** Abre o seletor nativo de pastas. Devolve o caminho escolhido ou
+ *  `null` se o operador cancelar. */
+export async function escolherPasta(
+  titulo = "Escolher pasta",
+): Promise<string | null> {
+  const escolhido = await open({
+    title: titulo,
+    directory: true,
+    multiple: false,
+  });
+  return typeof escolhido === "string" ? escolhido : null;
+}
+
+/** Abre o seletor nativo de ficheiros (só CSV do log de execução).
+ *  Devolve o caminho escolhido ou `null` se o operador cancelar. */
+export async function escolherFicheiroLog(): Promise<string | null> {
+  const escolhido = await open({
+    title: "Escolher o log de execução (CSV)",
+    multiple: false,
+    filters: [{ name: "Log de execução (CSV)", extensions: ["csv"] }],
+  });
+  return typeof escolhido === "string" ? escolhido : null;
+}
+
 // ---------------------------------------------------------------------------
 // Utilitários locais (sem Tauri)
 // ---------------------------------------------------------------------------
+
+/** Diz se a app está a correr dentro do Tauri (e não no navegador). */
+export function estaNoTauri(): boolean {
+  return "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
+}
+
+// ─── Login de operadores (item 0.4, AU-C3/AU-A1/AU-M12/AU-M41) ──────
+//
+// A app arranca em modo "sem operador": sem sessão, funciona como
+// Visitante (só leitura — relatórios e Arquivo). A sessão vive só em
+// memória no backend — NÃO persiste entre arranques: o login é feito
+// a cada arranque. O hash da senha nunca sai do backend: a UI só
+// recebe nome, nível e o sinalizador `trocarSenha`. A gestão de
+// operadores (criar/desativar/repor senha) vive no Make It! (vista
+// de administração, só Admin).
+
+/** Nível de um operador: "admin" | "operador" | "visitante". */
+export type NivelOperador = "admin" | "operador" | "visitante";
+
+/** A sessão, tal como o backend a devolve (sem hash). */
+export interface SessaoInfo {
+  nome: string;
+  nivel: NivelOperador;
+  /** `true` enquanto a senha for temporária: a troca é obrigatória
+   *  antes de operar (ex.: primeiro login do Admin `admin`). */
+  trocarSenha: boolean;
+}
+
+/** Um operador na lista da tela de login (só ativos; sem hash). */
+export interface OperadorLogin {
+  nome: string;
+  nivel: NivelOperador;
+}
+
+/** Rótulo legível do nível. */
+export const ROTULO_NIVEL: Record<NivelOperador, string> = {
+  admin: "Admin",
+  operador: "Operador",
+  visitante: "Visitante",
+};
+
+/** Operadores ativos para a lista da tela de login. */
+export async function listarOperadoresLogin(): Promise<OperadorLogin[]> {
+  return invoke<OperadorLogin[]>("listar_operadores_login");
+}
+
+/** Autentica um operador e abre a sessão (só em memória). */
+export async function iniciarSessaoOperador(
+  nome: string,
+  senha: string,
+): Promise<SessaoInfo> {
+  return invoke<SessaoInfo>("iniciar_sessao_operador", { nome, senha });
+}
+
+/** A sessão atual (`null` = sem operador, modo Visitante). */
+export async function sessaoOperadorAtual(): Promise<SessaoInfo | null> {
+  return invoke<SessaoInfo | null>("sessao_operador_atual");
+}
+
+/** Termina a sessão (logout): a app volta ao modo Visitante. */
+export async function terminarSessaoOperador(): Promise<void> {
+  return invoke<void>("terminar_sessao_operador");
+}
+
+/** Altera a própria senha (precisa da senha atual). */
+export async function alterarSenhaOperador(
+  nome: string,
+  senhaAtual: string,
+  senhaNova: string,
+): Promise<SessaoInfo> {
+  return invoke<SessaoInfo>("alterar_senha_operador", {
+    nome,
+    senhaAtual,
+    senhaNova,
+  });
+}
 
 /** Descarrega um texto como ficheiro no navegador/WebView. */
 export function descarregarTexto(
