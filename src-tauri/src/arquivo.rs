@@ -8,15 +8,16 @@
 //! corre `VACUUM` + `ANALYZE` na base de índice (`radio.db`).
 //!
 //! O índice é uma base SQLite (`<pasta>/radio.db`, tabela
-//! `segmentos`) criada e gerida através do executável `sqlite3` do
-//! sistema — tal como a conversão de áudio usa o `ffmpeg` do sistema,
-//! sem crate nova: o runtime continua offline e sem dependências de
-//! rede. Se o `sqlite3` não existir, os comandos de índice e de
-//! compactação devolvem um erro claro em vez de fingir que correu.
+//! `segmentos`) criada e gerida com a crate `rusqlite` (SQLite
+//! embutido, sem executável externo) — decisão D3 da execução
+//! (08/12/2026): o PC do operador não precisa de instalar o
+//! `sqlite3`. As consultas usam parâmetros ligados, nunca
+//! concatenação de texto. Se a base não puder ser aberta, os
+//! comandos de índice e de compactação devolvem um erro claro
+//! em vez de fingir que correu.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Cortes (splits) válidos, em minutos: 1, 5, 15, 30, 60 min e
@@ -169,12 +170,20 @@ pub fn limpar_gravacoes_antigas(
             mantidos += 1;
         }
     }
-    // Pastas de dia vazias: remover (só pastas vazias, sem tocar
-    // em mais nada).
+    // Pastas de dia vazias: remover — SÓ pastas de dia `YYYY-MM-DD`
+    // (AU-M30). Uma pasta vazia criada pelo operador para outro fim
+    // nunca é apagada.
     if let Ok(entradas) = fs::read_dir(pasta) {
         for entrada in entradas.flatten() {
             let dir = entrada.path();
-            if dir.is_dir() {
+            if !dir.is_dir() {
+                continue;
+            }
+            let nome = dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if eh_pasta_de_dia(&nome) {
                 let _ = fs::remove_dir(&dir);
             }
         }
@@ -186,8 +195,28 @@ pub fn limpar_gravacoes_antigas(
     })
 }
 
+/// `true` se o nome for uma pasta de dia `YYYY-MM-DD` (mês 01–12,
+/// dia 01–31). Só estas pastas podem ser removidas pela limpeza
+/// quando ficam vazias (AU-M30).
+pub fn eh_pasta_de_dia(nome: &str) -> bool {
+    let bytes = nome.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .enumerate()
+        .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
+        return false;
+    }
+    let mes: u32 = nome[5..7].parse().unwrap_or(0);
+    let dia: u32 = nome[8..10].parse().unwrap_or(0);
+    (1..=12).contains(&mes) && (1..=31).contains(&dia)
+}
+
 // ---------------------------------------------------------------------------
-// Índice SQLite (`radio.db`) — gerido pelo executável `sqlite3`
+// Índice SQLite (`radio.db`) — gerido com `rusqlite` (SQLite embutido)
 // ---------------------------------------------------------------------------
 
 /// Caminho da base de índice das gravações.
@@ -195,38 +224,25 @@ pub fn caminho_base_dados(pasta: &Path) -> PathBuf {
     pasta.join("radio.db")
 }
 
-fn sqlite3_disponivel() -> bool {
-    Command::new("sqlite3")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
-}
-
-fn correr_sqlite3(base_dados: &Path, sql: &str) -> Result<String, String> {
-    if !sqlite3_disponivel() {
-        return Err("O executável `sqlite3` não foi encontrado neste sistema. \
-             Instale o pacote sqlite3 para usar o índice e a compactação \
-             da base de dados."
-            .to_string());
+/// Abre (ou cria) a base de índice e garante a tabela `segmentos`.
+fn abrir_base_dados(base_dados: &Path) -> Result<rusqlite::Connection, String> {
+    if let Some(pai) = base_dados.parent() {
+        fs::create_dir_all(pai)
+            .map_err(|e| format!("Não foi possível criar a pasta {}: {e}", pai.display()))?;
     }
-    let saida = Command::new("sqlite3")
-        .arg(base_dados)
-        .arg(sql)
-        .output()
-        .map_err(|e| format!("Não foi possível correr o sqlite3: {e}"))?;
-    if saida.status.success() {
-        Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
-    } else {
-        Err(format!(
-            "O sqlite3 devolveu um erro: {}",
-            String::from_utf8_lossy(&saida.stderr).trim()
-        ))
-    }
-}
-
-fn escapar_sql(valor: &str) -> String {
-    valor.replace('\'', "''")
+    let db = rusqlite::Connection::open(base_dados)
+        .map_err(|e| format!("Não foi possível abrir {}: {e}", base_dados.display()))?;
+    db
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS segmentos (\
+             caminho TEXT PRIMARY KEY, ficheiro TEXT NOT NULL, \
+             inicio TEXT NOT NULL, fim TEXT, formato TEXT, \
+             bitrate_kbps INTEGER, sha256 TEXT, tamanho_bytes INTEGER); \
+             CREATE INDEX IF NOT EXISTS idx_segmentos_inicio \
+             ON segmentos(inicio);",
+        )
+        .map_err(|e| format!("Não foi possível criar a tabela segmentos: {e}"))?;
+    Ok(db)
 }
 
 /// Cria a base de índice (`radio.db`) e a tabela `segmentos`, se
@@ -234,19 +250,7 @@ fn escapar_sql(valor: &str) -> String {
 /// formato, bitrate e SHA-256 do segmento, e tamanho em bytes.
 pub fn criar_indice(pasta: &Path) -> Result<PathBuf, String> {
     let base_dados = caminho_base_dados(pasta);
-    if let Some(pai) = base_dados.parent() {
-        fs::create_dir_all(pai)
-            .map_err(|e| format!("Não foi possível criar a pasta {}: {e}", pai.display()))?;
-    }
-    correr_sqlite3(
-        &base_dados,
-        "CREATE TABLE IF NOT EXISTS segmentos (\
-         caminho TEXT PRIMARY KEY, ficheiro TEXT NOT NULL, \
-         inicio TEXT NOT NULL, fim TEXT, formato TEXT, \
-         bitrate_kbps INTEGER, sha256 TEXT, tamanho_bytes INTEGER); \
-         CREATE INDEX IF NOT EXISTS idx_segmentos_inicio \
-         ON segmentos(inicio);",
-    )?;
+    let _ = abrir_base_dados(&base_dados)?;
     Ok(base_dados)
 }
 
@@ -256,37 +260,64 @@ pub fn criar_indice(pasta: &Path) -> Result<PathBuf, String> {
 /// padrão, senão usa-se a data de modificação. O SHA-256 fica vazio
 /// (não se lê o ficheiro inteiro só para indexar); o hash de cada
 /// segmento fechado é o que o gravador registou no fecho.
+///
+/// Os valores vão por parâmetros ligados (`?1`…`?5`), nunca por
+/// concatenação de texto — nomes de ficheiro com aspas ou
+/// caracteres especiais não partem a consulta (AU-B10).
 pub fn indexar_gravacoes(pasta: &Path) -> Result<usize, String> {
-    let base_dados = criar_indice(pasta)?;
+    let base_dados = caminho_base_dados(pasta);
+    let mut db = abrir_base_dados(&base_dados)?;
+    let tx = db
+        .transaction()
+        .map_err(|e| format!("Não foi possível abrir a transação do índice: {e}"))?;
     let mut count = 0usize;
-    for caminho in listar_ficheiros_audio(pasta) {
-        let nome = caminho
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        // Sem padrão no nome, o início fica vazio (a data de
-        // modificação continua disponível no sistema de ficheiros).
-        let inicio = inicio_do_nome(&nome).unwrap_or_default();
-        let formato = caminho
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let tamanho = fs::metadata(&caminho).map(|m| m.len()).unwrap_or(0);
-        let sql = format!(
-            "INSERT OR REPLACE INTO segmentos \
-             (caminho, ficheiro, inicio, fim, formato, bitrate_kbps, sha256, tamanho_bytes) \
-             VALUES ('{}', '{}', '{}', NULL, '{}', NULL, '', {});",
-            escapar_sql(&caminho.to_string_lossy()),
-            escapar_sql(&nome),
-            escapar_sql(&inicio),
-            escapar_sql(&formato),
-            tamanho
-        );
-        correr_sqlite3(&base_dados, &sql)?;
-        count += 1;
+    {
+        let mut stmt = tx
+            .prepare(
+                "INSERT OR REPLACE INTO segmentos \
+                 (caminho, ficheiro, inicio, fim, formato, bitrate_kbps, sha256, tamanho_bytes) \
+                 VALUES (?1, ?2, ?3, NULL, ?4, NULL, '', ?5)",
+            )
+            .map_err(|e| format!("Não foi possível preparar o índice: {e}"))?;
+        for caminho in listar_ficheiros_audio(pasta) {
+            let nome = caminho
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            // Sem padrão no nome, o início fica vazio (a data de
+            // modificação continua disponível no sistema de ficheiros).
+            let inicio = inicio_do_nome(&nome).unwrap_or_default();
+            let formato = caminho
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let tamanho = fs::metadata(&caminho).map(|m| m.len()).unwrap_or(0) as i64;
+            stmt.execute(rusqlite::params![
+                caminho.to_string_lossy(),
+                nome,
+                inicio,
+                formato,
+                tamanho,
+            ])
+            .map_err(|e| format!("Não foi possível indexar {}: {e}", caminho.display()))?;
+            count += 1;
+        }
     }
+    tx.commit()
+        .map_err(|e| format!("Não foi possível gravar o índice: {e}"))?;
     Ok(count)
+}
+
+/// Número de linhas da tabela `segmentos` (para testes e diagnóstico).
+pub fn contar_segmentos_indexados(pasta: &Path) -> Result<i64, String> {
+    let base_dados = caminho_base_dados(pasta);
+    let db = abrir_base_dados(&base_dados)?;
+    db
+        .query_row("SELECT COUNT(*) FROM segmentos", [], |linha| {
+            linha.get::<_, i64>(0)
+        })
+        .map_err(|e| format!("Não foi possível contar o índice: {e}"))
 }
 
 /// Início (`YYYY-MM-DD HH:MM:SS`) lido do nome do ficheiro de
@@ -330,7 +361,10 @@ pub fn compactar_base_dados(pasta: &Path) -> Result<ResultadoCompactacao, String
     let _ = indexar_gravacoes(pasta)?;
     let base_dados = caminho_base_dados(pasta);
     let antes = fs::metadata(&base_dados).map(|m| m.len()).unwrap_or(0);
-    correr_sqlite3(&base_dados, "VACUUM; ANALYZE;")?;
+    let db = abrir_base_dados(&base_dados)?;
+    db
+        .execute_batch("VACUUM; ANALYZE;")
+        .map_err(|e| format!("Não foi possível compactar a base de dados: {e}"))?;
     let depois = fs::metadata(&base_dados).map(|m| m.len()).unwrap_or(0);
     Ok(ResultadoCompactacao {
         base_dados: base_dados.to_string_lossy().into_owned(),
@@ -339,32 +373,32 @@ pub fn compactar_base_dados(pasta: &Path) -> Result<ResultadoCompactacao, String
     })
 }
 
-/// Espaço livre em bytes no sistema de ficheiros da pasta (Linux,
-/// via `df`), ou `None` se não for possível determinar.
+/// Espaço livre em bytes no sistema de ficheiros da pasta (API
+/// nativa multiplataforma, via `sysinfo` — AU-M31), ou `None` se não
+/// for possível determinar. No Windows, onde o WAV de ~635 MB/h
+/// mais importa, o valor passa a existir (antes vinha sempre
+/// "não foi possível determinar", porque usava o `df` do Linux).
 pub fn espaco_livre_bytes(pasta: &Path) -> Option<u64> {
-    let alvo = if pasta.exists() {
-        pasta.to_path_buf()
-    } else {
-        pasta
-            .parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| PathBuf::from("."))
-    };
-    let saida = Command::new("df")
-        .arg("-k")
-        .arg("--output=avail")
-        .arg(&alvo)
-        .output()
-        .ok()?;
-    if !saida.status.success() {
-        return None;
+    // Ancestral existente mais próximo (a pasta pode ainda não existir).
+    let mut alvo = pasta.to_path_buf();
+    while !alvo.exists() {
+        if !alvo.pop() {
+            alvo = PathBuf::from(".");
+            break;
+        }
     }
-    let texto = String::from_utf8_lossy(&saida.stdout);
-    texto
-        .lines()
-        .nth(1)
-        .and_then(|l| l.trim().parse::<u64>().ok())
-        .map(|kb| kb.saturating_mul(1024))
+    let alvo = fs::canonicalize(&alvo).unwrap_or(alvo);
+    // No Windows, canonicalize devolve `\\?\C:\...`; os pontos de
+    // montagem do sysinfo são `C:\...` — tirar o prefixo verbatim.
+    let alvo_str = alvo.to_string_lossy();
+    let alvo_norm = alvo_str.strip_prefix(r"\\?\").unwrap_or(&alvo_str);
+    let alvo_caminho = Path::new(alvo_norm);
+    let discos = sysinfo::Disks::new_with_refreshed_list();
+    discos
+        .iter()
+        .filter(|d| alvo_caminho.starts_with(d.mount_point()))
+        .max_by_key(|d| d.mount_point().as_os_str().len())
+        .map(|d| d.available_space())
 }
 
 /// Idade máxima de um ficheiro em segundos, dado um período de
@@ -418,12 +452,13 @@ mod tests {
     fn ficheiro_antigo(dir: &Path, nome: &str, dias_atras: u64) {
         let caminho = dir.join(nome);
         fs::write(&caminho, b"audio-falso").unwrap();
-        // Recuar a data de modificação com `touch -d`.
-        let _ = Command::new("touch")
-            .arg("-d")
-            .arg(format!("@{}", agora_epoch_s() - dias_atras * 86_400))
-            .arg(&caminho)
-            .output();
+        // Recuar a data de modificação sem depender do `touch`
+        // (no Windows, o `touch` do Git Bash pode não estar no
+        // PATH — AU-B17). `std::fs::set_times` (Rust 1.75+).
+        let tempos = std::fs::FileTimes::new().set_modified(
+            UNIX_EPOCH + StdDuration::from_secs(agora_epoch_s() - dias_atras * 86_400),
+        );
+        std::fs::set_times(&caminho, tempos).expect("recuar a data de modificação");
     }
 
     #[test]
@@ -443,6 +478,48 @@ mod tests {
         assert!(!dir.join("2026-12-01").join("velho.mp3").exists());
         assert!(protegido.exists(), "o segmento protegido nunca é apagado");
         assert!(dir.join("2026-12-01").join("recente.mp3").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn limpeza_so_remove_pastas_vazias_de_dia() {
+        // AU-M30: uma pasta vazia que NÃO seja YYYY-MM-DD nunca é
+        // apagada; uma pasta de dia vazia é.
+        assert!(eh_pasta_de_dia("2026-12-08"));
+        assert!(eh_pasta_de_dia("2026-01-01"));
+        assert!(!eh_pasta_de_dia("Entrada"));
+        assert!(!eh_pasta_de_dia("2026-13-01"));
+        assert!(!eh_pasta_de_dia("2026-12-32"));
+        assert!(!eh_pasta_de_dia("2026-12-8"));
+        assert!(!eh_pasta_de_dia("notas"));
+        let dir = std::env::temp_dir().join("record_it_teste_limpeza_pastas");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("2026-12-01")).unwrap();
+        fs::create_dir_all(dir.join("Entrada")).unwrap();
+        let r = limpar_gravacoes_antigas(&dir, 90, None).expect("a limpeza devia correr");
+        assert_eq!(r.apagados, 0);
+        assert!(
+            !dir.join("2026-12-01").exists(),
+            "a pasta de dia vazia é removida"
+        );
+        assert!(
+            dir.join("Entrada").exists(),
+            "a pasta vazia do operador nunca é apagada"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn espaco_livre_devolve_um_valor_neste_sistema() {
+        // AU-M31: espaço livre por API nativa (sysinfo), não por `df`.
+        let dir = std::env::temp_dir().join("record_it_teste_espaco");
+        let _ = fs::create_dir_all(&dir);
+        let livre = espaco_livre_bytes(&dir).expect("o espaço livre devia ser determinado");
+        assert!(livre > 0, "há espaço livre neste disco");
+        // Uma pasta que ainda não existe resolve pelo ancestral.
+        let livre2 =
+            espaco_livre_bytes(&dir.join("ainda-nao-existe")).expect("ancestral existente");
+        assert!(livre2 > 0);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -475,18 +552,33 @@ mod tests {
         assert_eq!(n, 2);
         // Encher a base com linhas temporárias e apagá-las: fica
         // espaço livre dentro do ficheiro, que o VACUUM devolve.
+        // Tudo por parâmetros ligados (AU-B10) — nada de SQL
+        // concatenado, nem nos testes.
         let base = caminho_base_dados(&dir);
-        let mut sql = String::from("BEGIN;");
-        for i in 0..200 {
-            sql.push_str(&format!(
-                "INSERT INTO segmentos (caminho, ficheiro, inicio, formato, tamanho_bytes) \
-                 VALUES ('/tmp/lixo-{i}.mp3', 'lixo-{i}.mp3', '2026-01-01 00:00:00', 'mp3', 12345);"
-            ));
+        {
+            let mut db =
+                rusqlite::Connection::open(&base).expect("abrir a base de teste");
+            let tx = db.transaction().expect("transação");
+            {
+                let mut stmt = tx
+                    .prepare(
+                        "INSERT INTO segmentos (caminho, ficheiro, inicio, formato, tamanho_bytes) \
+                         VALUES (?1, ?2, '2026-01-01 00:00:00', 'mp3', 12345)",
+                    )
+                    .expect("preparar");
+                for i in 0..200 {
+                    stmt.execute(rusqlite::params![
+                        format!("/tmp/lixo-{i}.mp3"),
+                        format!("lixo-{i}.mp3"),
+                    ])
+                    .expect("inserir linha temporária");
+                }
+            }
+            tx.commit().expect("commit");
+            db
+                .execute("DELETE FROM segmentos WHERE ficheiro LIKE 'lixo-%'", [])
+                .expect("apagar as linhas temporárias");
         }
-        sql.push_str("COMMIT;");
-        correr_sqlite3(&base, &sql).expect("encher a base");
-        correr_sqlite3(&base, "DELETE FROM segmentos WHERE ficheiro LIKE 'lixo-%';")
-            .expect("apagar as linhas temporárias");
         let antes = fs::metadata(&base).map(|m| m.len()).unwrap_or(0);
         let r = compactar_base_dados(&dir).expect("compactar devia correr");
         assert_eq!(r.antes_bytes, antes);
@@ -498,11 +590,30 @@ mod tests {
         );
         assert!(caminho_base_dados(&dir).exists());
         // O índice tem as duas linhas reais.
-        let saida = correr_sqlite3(&caminho_base_dados(&dir), "SELECT COUNT(*) FROM segmentos;")
-            .expect("contar linhas");
-        assert!(
-            saida.trim() == "2",
-            "o índice devia ter 2 linhas, veio: {saida}"
+        let total = contar_segmentos_indexados(&dir).expect("contar linhas");
+        assert_eq!(total, 2, "o índice devia ter 2 linhas, veio: {total}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn indexar_gravacoes_aceita_nome_com_aspas_e_parenteses() {
+        // AU-B10: um nome de ficheiro com `'` e `"` não pode partir
+        // a consulta — os valores vão por parâmetros ligados.
+        let dir = std::env::temp_dir().join("record_it_teste_indice_aspas");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("2026-12-08")).unwrap();
+        fs::write(
+            dir.join("2026-12-08")
+                .join("2026-12-08_06-00-00_loopback's \"teste\".mp3"),
+            b"x",
+        )
+        .unwrap();
+        let n = indexar_gravacoes(&dir).expect("indexar devia correr");
+        assert_eq!(n, 1);
+        assert_eq!(
+            contar_segmentos_indexados(&dir).expect("contar"),
+            1,
+            "a linha com aspas no nome devia estar no índice"
         );
         let _ = fs::remove_dir_all(&dir);
     }
