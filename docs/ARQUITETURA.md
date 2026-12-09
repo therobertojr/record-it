@@ -57,18 +57,17 @@ Tipos principais:
 
 | Tipo TS | Corresponde a | Notas |
 |---|---|---|
-| `EcadRecord` | `radio_core::ecad::EcadRecord` | Campos em snake_case: `data_hora`, `titulo`, `artista`, `album`, `genero`, `duracao_segundos`, `codigo`, `sha256` |
 | `GravacaoInfo` | `GravacaoInfo` (lib.rs) | `nome`, `caminho`, `tamanho_bytes`, `modificado_em` |
 | `ConfigGravacao` | `ConfigGravacao` (lib.rs) | `fonte`, `formato`, `bitrate_kbps`, `corte_minutos`, `pasta`, `retencao_dias` |
-| `LinhaComprovante` | `LinhaComprovante` (lib.rs) | Linha do comprovante de anunciante |
 
-> TODO (a confirmar com o `radio-core`): os nomes e os campos de
-> `EcadRecord` são os assumidos neste scaffold a partir do contrato.
-> Se a definição real divergir, o ajuste é feito aqui e no `lib.rs` —
-> os componentes não mudam.
+> Os tipos `EcadRecord` e `LinhaComprovante` foram removidos da
+> API TS (C1/C11, bateria v0.2.0-beta.1): os comandos que geravam
+> CSV a partir de dados de exemplo inventados
+> (`gerar_relatorio_csv`, `gerar_comprovante_csv`) foram removidos
+> do backend e da UI. O tipo `radio_core::ecad::EcadRecord` continua
+> a existir no `radio-core` para o `.exp` (em pausa).
 
-Funções: `gerarRelatorioEcad`, `gerarRelatorioCsv`,
-`gerarComprovanteCsv`, `calcularHash`, `listarGravacoes`,
+Funções: `gerarRelatorioEcad`, `calcularHash`, `listarGravacoes`,
 `iniciarGravacao`, `pararGravacao`, mais `descarregarTexto` (utilitário
 local, sem Tauri, para guardar `.csv` no disco).
 
@@ -79,7 +78,7 @@ local, sem Tauri, para guardar `.csv` no disco).
 | `App.tsx` | 3 abas (Gravação / Linha do tempo / Relatórios) + rodapé com o aviso "a gravação é prova" | Aba ativa |
 | `PainelGravacao.tsx` | Controlos do guia §6.2 + estado gravando/parado + tempo decorrido | Local (React): fonte, formato, bitrate, corte, pasta, retenção, segundos, ficheiro atual |
 | `LinhaDoTempo.tsx` | Linha do tempo por hora + tabela do log + salto para o segundo | Local: item selecionado, segundo atual |
-| `Relatorios.tsx` | Botões de relatório de auditoria (CSV), comprovante CSV, cálculo de hash | Local: resultados, erros, último CSV gerado |
+| `Relatorios.tsx` | Botões de relatório de auditoria (CSV), relatórios por execução a partir do log (músicas/spots) e cálculo de hash | Local: resultados, erros, último CSV gerado |
 
 O estado da **sessão de gravação** (a sério) vive no backend
 (`EstadoApp`, ver §3.3). O estado do **tempo decorrido** vive no
@@ -129,8 +128,6 @@ comercial, vinheta e hora certa têm cores próprias na linha do tempo.
 | Comando | Argumentos | Devolve | Delegação |
 |---|---|---|---|
 | `gerar_relatorio_ecad` | `entradas: Vec<EcadRecord>` | `Result<String, String>` (conteúdo `.exp`) | `validate_ecad_record` + `to_exp_line` (radio-core) por registo; falha num registo → relatório não emitido — **em pausa, não é oferecido na UI (decisão da emissora, 08/12/2026; ver `docs/RELATORIOS.md` §2.4)** |
-| `gerar_relatorio_csv` | `entradas: Vec<EcadRecord>` | `Result<String, String>` (CSV) | Gerado localmente em Rust puro (RFC 4180) |
-| `gerar_comprovante_csv` | `linhas: Vec<LinhaComprovante>` | `Result<String, String>` (CSV) | Gerado localmente em Rust puro |
 | `calcular_hash` | `caminho: String` | `Result<(String, String), String>` = `(sha256, md5)` | `radio_core::track::hash_file` |
 | `listar_gravacoes` | `pasta: String` | `Result<Vec<GravacaoInfo>, String>` | `std::fs::read_dir` (só `.mp3/.aac/.opus/.m4a/.wav`); pasta inexistente → lista vazia |
 | `iniciar_gravacao` | `config: ConfigGravacao` | `Result<String, String>` (mensagem) | **ESQUELETO** — valida e guarda a sessão; captura real é o Prompt 5 |
@@ -217,7 +214,7 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 | Sem edição da gravação no módulo | A gravação é prova (guia §6.5) | Editor de áudio embutido |
 | Nomes de ficheiro na hora da emissora (-03:00, AU-A16) | O nome previsto é o nome real gravado; nunca UTC | Nomes em UTC (era o scaffold) |
 | CSV gerado em Rust puro no lib.rs | Não precisa do core; RFC 4180 é trivial | Passar CSV pelo core (ainda não existe essa função no contrato) |
-| PDF do comprovante adiado | Biblioteca e layout por decidir; CSV cobre o conteúdo | Inventar um PDF agora com layout improvisado |
+| Comprovante de anunciante (CSV e PDF) por fazer | Exige cruzar log↔contratos↔gravações; o log ainda não tem cliente nem ficheiro de gravação; os comandos de exemplo foram removidos (C1/C11) | Inventar dados de exemplo num comprovante |
 
 ---
 

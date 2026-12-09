@@ -65,7 +65,7 @@ log + cadastro) — ver `docs/EXECUCAO.md` §4.3.
 
 Os relatórios por execução (uma linha por veiculação, para
 conferência na planilha) continuam disponíveis na mesma aba:
-**"Músicas (CSV)"**, **"Spots (comprovante, CSV)"** e **"Músicas
+**"Músicas (CSV)"**, **"Spots veiculados (CSV)"** e **"Músicas
 por execução (CSV)"**.
 
 ### 2.4 Exportação `.exp` — em pausa (decisão da emissora, 08/12/2026)
@@ -94,9 +94,9 @@ O que isto significa, na prática:
 
 ## 3. Comprovante de veiculação de spots (anunciante)
 
-### 3.1 Conteúdo
+### 3.1 Conteúdo (trabalho futuro)
 
-Por cada veiculação de um spot:
+O comprovante completo — por cada veiculação de um spot — tem:
 
 | Campo | Para quê |
 |---|---|
@@ -108,27 +108,33 @@ Por cada veiculação de um spot:
 | Timestamp dentro do ficheiro | O segundo exato (ex.: `06:00:08` → `00:00:08` dentro do corte das 06h) |
 | SHA-256 da gravação | Para o anunciante verificar o ficheiro recebido |
 
-Exemplo (dos dados de exemplo):
+**Ainda não existe.** Exige cruzar o log de execução com os
+contratos (para saber o cliente de cada spot) e com as gravações
+(para saber o ficheiro e o timestamp), e o log ainda não tem
+cliente nem ficheiro de gravação. Os comandos que geravam um
+"comprovante" e um "relatório de conferência" a partir de dados de
+exemplo inventados (`gerar_comprovante_csv`,
+`gerar_relatorio_csv`, `COMPROVANTE_EXEMPLO`, `ECAD_EXEMPLO`)
+foram **removidos** (C1/C11, bateria v0.2.0-beta.1): nenhum
+relatório desta tela inventa dados — um comprovante com dados
+falsos podia ser enviado a um anunciante.
 
-```text
-2026-12-08T06:00:08 | 0055 | Spot — Supermercado Bom Preço | 30 s |
-2026-12-08_06-00-00_mix.mp3 @ 00:00:08 | SHA-256: c3c3…c3
-```
+### 3.2 O que existe hoje
 
-### 3.2 Formatos
+O relatório **"Spots veiculados (CSV)"** (aba **Relatórios**,
+secção "Relatórios a partir do log do Play It!") prova as
+veiculações a partir do log, com o código, o título e o **hash do
+ficheiro** — mas **sem cliente**. Serve para conferência interna;
+**não é um comprovante para enviar ao anunciante**.
 
-- **CSV** — já implementado (`gerar_comprovante_csv` → "Descarregar
-  comprovante .csv"). Tem o conteúdo completo do comprovante.
+### 3.3 Formatos (quando o comprovante existir)
+
+- **CSV** — com o conteúdo completo do comprovante (cliente,
+  spot, veiculações, ficheiro de gravação + timestamp + SHA-256).
 - **PDF** — TODO. Falta decidir a biblioteca de geração de PDF e o
   layout do documento (cabeçalho da emissora, tabela de veiculações,
-  hash da gravação, assinatura). O CSV já cobre o conteúdo; o PDF é
-  apresentação. Ver `docs/ARQUITETURA.md` §7, item 5.
-
-### 3.3 Como gerar (resumo)
-
-Aba **Relatórios** → secção "Veiculação de spots" → "Gerar
-comprovante (CSV)" → "Descarregar comprovante .csv". Enviar ao
-anunciante junto com o ficheiro de gravação.
+  hash da gravação, assinatura). Ver `docs/ARQUITETURA.md` §7,
+  item 5.
 
 ---
 
@@ -181,7 +187,8 @@ Regras (guia §6.3):
    outra tag ID3 também. Para identificar o áudio mesmo com re-encode,
    a solução correta é **fingerprint acústico (Chromaprint / AcoustID)**
    — fase 2, não MVP. No MVP, hash + log + ID3 chegam para a auditoria
-   e para o comprovante, desde que o acervo não seja re-exportado sem
+   e (com os contratos e as gravações, ver §3) para o comprovante,
+   desde que o acervo não seja re-exportado sem
    recadastro.
 
 ### 5.1 Como verificar um hash (operador)
@@ -231,7 +238,7 @@ ficheiro" → caminho do ficheiro → "Calcular SHA-256 + MD5"
 - Cada ficheiro de gravação regista o seu próprio SHA-256 num índice
   (`gravacoes.json` / SQLite) **no momento do fecho**, para detetar
   adulteração posterior.
-- O comprovante exportado inclui o hash da gravação, para o
+- O comprovante (trabalho futuro, ver §3) incluirá o hash da gravação, para o
   anunciante verificar o ficheiro recebido.
 - **Disco cheio:** alertar e parar a gravação nova — nunca apagar
   prova sem confirmação do administrador (guia §6.2).
