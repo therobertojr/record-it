@@ -149,12 +149,16 @@ Tudo o que foi ao ar, com:
 ### 4.2 Formatos
 
 - **CSV** — `fixtures/log-exemplo.csv` mostra o formato (colunas
-  `hora_inicio,hora_fim,tipo,codigo,titulo,artista_ou_cliente,album,
-  duracao_segundos,ficheiro,sha256,origem,operador,foi_ao_ar`).
+  `started_at,ended_at,track_code,title_snapshot,artist_snapshot,
+  sha256_snapshot,item_type,origin,operator,aired,cut_reason` — as
+  colunas reais do `PlayLog` do `radio-core`, lidas de volta por
+  `PlayLog::from_csv`). Os SHA-256 do fixture são fictícios
+  (padrões a1…/b2…), só para demonstrar o formato; um log real traz
+  o SHA-256 do cadastro de cada ficheiro.
 - **Linha do tempo interativa** — aba "Linha do tempo": navegar por
-  hora, clicar num item do log e saltar para esse segundo do áudio;
-  pesquisar comercial pelo nome (v1 — no scaffold a pesquisa ainda
-  não existe; a lista é a de exemplo).
+  hora, clicar num item do log e saltar para esse segundo do áudio
+  (usa o log real do Play It!; não há pesquisa por nome — a lista
+  mostra os itens do log por hora).
 
 ---
 
@@ -247,8 +251,8 @@ ficheiro" → caminho do ficheiro → "Calcular SHA-256 + MD5"
   formato, bitrate, SHA-256, tamanho), (re)indexada sempre que uma
   gravação para e antes de cada compactação. O botão **"Compactar
   base de dados"** corre `VACUUM` + `ANALYZE` e mostra o tamanho
-  antes e depois. O índice precisa do executável `sqlite3` instalado;
-  sem ele, os comandos devolvem um erro claro.
+  antes e depois. O índice usa o `rusqlite` embutido (SQLite na
+  própria app) — não é preciso instalar o executável `sqlite3`.
 - **Arquivo e escuta:** a aba **Arquivo** pesquisa as gravações por
   data e hora, reproduz um segmento a partir de um timestamp exato e
   exporta a lista em CSV (nome, caminho, início, tamanho,

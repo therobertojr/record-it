@@ -88,12 +88,14 @@ O `tauri.conf.json` já define `bundle.targets: ["msi", "deb",
 
 1. Abra o Record It! e fique na aba **Gravação**.
 2. Escolha a **fonte**:
-   - **Mix interno** (recomendado): grava o que o motor do Play It!
-     tocou — determinístico, igual no Windows e no Linux (guia §6.1).
-   - **Loopback do sistema**: grava o que saiu para a placa de som
-     (WASAPI no Windows, monitor PipeWire/PulseAudio no Linux) — é a
-     fonte de prova, complementar.
-   - **Ambas**: grava as duas e marca qual é qual.
+   - **Loopback do sistema** (só no Linux): grava o que saiu para a
+     placa de som (monitor PipeWire/PulseAudio) — é a fonte de prova.
+     No Windows, o loopback WASAPI não é exposto pelo cpal e a fonte
+     é recusada com erro explícito (DOC-C1): aí, grave o mix no
+     Play It! (botão "Gravar mix").
+   - **Entrada de áudio**: microfone / linha (nos dois sistemas).
+   - **Mix interno** e **Ambas**: recusadas no Record It! — o mix
+     interno grava-se no Play It! (`motor_gravar_mix`).
 3. Escolha o **formato** (MP3 por defeito — é o que outros sistemas de
    automação e as emissoras já usam) e o **bitrate** (32 a 320 kbps; 128 kbps é um bom
    ponto de partida para voz/música em censura). Os bitrates **64, 128 e 320 kbps**
@@ -126,14 +128,16 @@ O `tauri.conf.json` já define `bundle.targets: ["msi", "deb",
 > formato, bitrate, SHA-256, tamanho). O botão **"Compactar base de
 > dados"** corre `VACUUM` + `ANALYZE` e mostra o tamanho antes e depois.
 > A base é (re)indexada sempre que uma gravação para e antes de cada
-> compactação. O índice precisa do executável `sqlite3` instalado no
-> sistema; sem ele, os comandos de índice/compactação devolvem um erro
-> claro em vez de fingir que correram.
+> compactação. O índice usa o `rusqlite` embutido (SQLite na própria
+> app, decisão D3 — já feita): não é preciso instalar o executável
+> `sqlite3`. O `ffmpeg` da conversão é o binário estático embutido no
+> pacote (decisão D3).
 
 > **Captura real:** a captura de áudio já existe (ver `captura.rs`):
 > a thread de captura lê o dispositivo de entrada (no Linux, o
-> monitor PipeWire/PulseAudio; no Windows, o loopback WASAPI não é
-> exposto pelo cpal — aí, grave o mix no Play It!). O ficheiro de
+> monitor PipeWire/PulseAudio; no Windows, a fonte "loopback" é
+> recusada com erro explícito porque o cpal não expõe o loopback
+> WASAPI — aí, grave o mix no Play It!). O ficheiro de
 > prova é WAV com SHA-256 no fecho; o formato de entrega é uma
 > conversão do WAV via ffmpeg.
 
@@ -142,10 +146,10 @@ O `tauri.conf.json` já define `bundle.targets: ["msi", "deb",
 1. Com a configuração pronta, clique em **"● Iniciar gravação"**.
 2. O estado muda para **GRAVANDO** e o tempo decorrido começa a
    contar. O nome do ficheiro atual aparece por baixo
-   (`Gravacoes/2026-12-08/2026-12-08_06-00-00_mix.mp3`).
+   (`Gravacoes/2026-12-08/2026-12-08_06-00-00_loopback.wav`).
 3. Para parar, clique em **"■ Parar gravação"**. O resumo da sessão
-   aparece no painel — e, quando a captura existir, o ficheiro é
-   fechado e o seu SHA-256 é registado no índice de gravações.
+   aparece no painel — o ficheiro é fechado e o seu SHA-256 é
+   registado no índice de gravações.
 
 Enquanto grava, **não é possível mudar a configuração** (os campos
 ficam desativados) — para mudar o formato ou o corte, pare primeiro,
@@ -195,9 +199,10 @@ completo) — ver `docs/RELATORIOS.md` §3.
    dentro do ficheiro de gravação. O salto fica registado no painel
    (ficheiro + `HH:MM:SS` + segundo do dia).
 
-> **Estado atual:** os dados da Linha do tempo são os de exemplo
-> (`fixtures/log-exemplo.csv`). No v1, a tabela lê o log de execução
-> do Play It!; a escuta com seek já existe na aba **Arquivo** (abaixo).
+> **Estado atual:** a Linha do tempo lê o log de execução real do
+> Play It! (AU-M25): o operador escolhe o CSV do log e a pasta base
+> das gravações; clicar num item que foi ao ar reproduz a prova
+> nesse segundo exato, com o mesmo reprodutor da aba **Arquivo**.
 
 4. Vá à aba **Arquivo** para pesquisar as gravações reais: escolha a
    pasta base, filtre por data (`AAAA-MM-DD`) e por hora inicial/final

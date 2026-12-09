@@ -21,7 +21,7 @@
 │  play_log · track · ecad · recorder · parser .txt · scheduler│
 ├─────────────────────────────────────────────────────────────┤
 │ Adaptadores de plataforma (no core, via traits)             │
-│  Windows: WASAPI loopback · Linux: PipeWire / PulseAudio    │
+│  Windows: entrada (sem loopback) · Linux: monitor           │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -187,9 +187,8 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 <PastaDeTrabalhoDaEmissora>/
   Gravacoes/
     2026-12-08/
-      2026-12-08_06-00-00_mix.mp3       ← corte de 1 h, fonte mix
-      2026-12-08_07-00-00_mix.mp3
-      2026-12-08_06-00-00_loopback.mp3  ← fonte loopback (se "ambas")
+      2026-12-08_06-00-00_loopback.wav  ← corte de 1 h, fonte loopback (Linux)
+      2026-12-08_07-00-00_loopback.wav
   radio.db            ← SQLite (índice; tabelas play_log, tracks,
   │                       recordings, users — ver guia §7)
   gravacoes.json      ← índice legível das gravações (SHA-256 no fecho)
@@ -201,7 +200,8 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 - As gravações **não são commitadas** (ver `fixtures/gravacoes/README.md`
   e o `.gitignore`).
 - O nome do ficheiro de gravação é `YYYY-MM-DD_HH-MM-SS_fonte.ext`,
-  com `fonte` = `mix`, `loopback` ou `mix+loopback`.
+  com `fonte` = `loopback` (só no Linux) ou `entrada`. As fontes
+  `mix`/`mix+loopback` não existem: o mix grava-se no Play It!.
 
 ---
 
@@ -215,7 +215,7 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 | SHA-256 como hash de auditoria; MD5 só compat | Colisões de MD5 conhecidas; SHA-256 é o padrão atual (guia §6.3) | Só MD5 (herdado de sistemas antigos) |
 | Relatório nasce do log, não da grade | A grade é o plano; o log é o que foi ao ar (guia §6.3) | Gerar o relatório a partir da grade (errado quando algo falha) |
 | Sem edição da gravação no módulo | A gravação é prova (guia §6.5) | Editor de áudio embutido |
-| Nomes de ficheiro em UTC (scaffold) | Sem dependência de crate de datas; **TODO**: hora local da emissora | Adicionar `chrono` já (adiado para o v1, para confirmar o relógio do core) |
+| Nomes de ficheiro na hora da emissora (-03:00, AU-A16) | O nome previsto é o nome real gravado; nunca UTC | Nomes em UTC (era o scaffold) |
 | CSV gerado em Rust puro no lib.rs | Não precisa do core; RFC 4180 é trivial | Passar CSV pelo core (ainda não existe essa função no contrato) |
 | PDF do comprovante adiado | Biblioteca e layout por decidir; CSV cobre o conteúdo | Inventar um PDF agora com layout improvisado |
 
@@ -234,15 +234,17 @@ Outros nomes do contrato, ainda não usados neste scaffold (v1):
 
 ## 7. TODOs abertos (ordem sugerida)
 
-1. **Prompt 5 — captura real de áudio.** Mix bus interno do Play It!
-   (fonte preferida, determinística) + loopback WASAPI/PipeWire como
-   fallback/complemento. Entrar em `iniciar_gravacao`/`parar_gravacao`
-   sem mudar a UI. Exige confirmar a API de `cpal` na docs.rs — nunca
-   inventar API de áudio (AGENTS.md §3).
+1. **Prompt 5 — captura real de áudio — feito.** A captura real
+   existe (`captura.rs`): loopback/monitor no Linux e entrada nos
+   dois sistemas; no Windows, a fonte "loopback" é recusada com erro
+   explícito (DOC-C1) e o mix grava-se no Play It!. Guarda em
+   runtime: a enumeração de dispositivos só corre quando o operador
+   abre o seletor (AU-A14).
 2. **Confirmar as assinaturas do `radio-core`** (§3.5) quando o core
    ficar estável; ajustar `lib.rs` + `api.ts` se divergirem.
-3. **Ler o log real** (`PlayLog`): Linha do Tempo e Relatórios passam
-   a ler o log do dia em vez de `fixtures/log-exemplo.csv`.
+3. **Ler o log real (`PlayLog`) — feito para a Linha do tempo
+   (AU-M25).** Os Relatórios "a partir do log" leem o CSV do Play
+   It!; as secções de demonstração usam `fixtures/log-exemplo.csv`.
 4. **Exportação `.exp` em pausa** (decisão da emissora, 08/12/2026) —
    ver `docs/RELATORIOS.md` §2.4.
 5. **Comprovante em PDF** (biblioteca + layout).

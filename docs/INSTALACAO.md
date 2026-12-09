@@ -14,7 +14,7 @@
 | **Rust** (via rustup) | Compilar o `radio-core` e o backend Tauri | stable mais recente (edition 2021, rust 1.77+) |
 | **Node.js** | Frontend React/TypeScript/Vite | **Node 20+** (LTS) |
 | **Git** | Clonar os repositórios | qualquer versão recente |
-| **FFmpeg** | Decoders de áudio (Opus do WhatsApp, WMA) e áudio de teste | qualquer versão recente (só decoders, LGPL) |
+| **FFmpeg** | Decoders de áudio (Opus do WhatsApp, WMA) e áudio de teste | qualquer versão recente (só decoders; builds estáticos GPLv3) |
 | **Dependências do Tauri (Linux)** | WebView (WebKitGTK), indicadores de sistema, etc. | ver §3.2 |
 | **WebView2 (Windows)** | WebView do Tauri no Windows | já vem no Windows 11; no Windows 10 instalar se pedir |
 
@@ -78,8 +78,12 @@ descarregar as ferramentas e as dependências) e para o `git clone`.
 
 ### 2.5 WebView2 (Windows 10)
 
-O Windows 11 já traz o WebView2. No Windows 10, se o Tauri pedir,
-instale o runtime "Evergreen" em
+O Windows 11 já traz o WebView2. O instalador `.msi` do Record It!
+traz o bootstrapper do WebView2 embutido (`webviewInstallMode:
+embedBootstrapper`): se o runtime não estiver instalado, o instalador
+descarrega-o da Microsoft nessa altura — é preciso internet nesse
+momento. Num PC sem internet e sem WebView2, instale antes o runtime
+"Evergreen" a partir de outro PC, em
 <https://developer.microsoft.com/microsoft-edge/webview2/>.
 
 ---
@@ -149,8 +153,9 @@ ffmpeg -version
 
 O FFmpeg é usado pelo `radio-core` como fallback de decodificação
 (Opus do WhatsApp e WMA — o Symphonia não cobre bem esses dois, guia
-§11.2) e para gerar áudio de teste. Só são usados decoders de áudio
-(LGPL).
+§11.2) e para gerar áudio de teste. Só são usados decoders de áudio;
+os builds estáticos embutidos no pacote são **GPLv3** (não LGPL) —
+ver `THIRD-PARTY-LICENSES.md`.
 
 ---
 
@@ -168,11 +173,11 @@ git clone https://github.com/therobertojr/make-it.git
 git clone https://github.com/therobertojr/record-it.git
 ```
 
-> Se os repositórios ainda não existirem no GitHub (estão a ser
-> construídos em paralelo), clone os que existirem e trabalhe nos
-> diretórios locais com os mesmos nomes. O Record It! compila com a
-> dependência por **git** (`branch = "main"`) ou por **path**
-> (`path = "../radio-core"`) — ver README.md §3.1.
+> Os 4 repositórios existem e são públicos no GitHub desde
+> 08/12/2026 — o `git clone` acima funciona. Se falhar, confirme o
+> URL e a rede. O Record It! compila com a dependência por **git**
+> (`branch = "main"`) ou por **path** (`path = "../radio-core"`) —
+> ver README.md §3.1.
 
 Estrutura final esperada:
 
